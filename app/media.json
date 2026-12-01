@@ -1,0 +1,483 @@
+{
+  "showcase": [
+    {
+      "id": "background_01",
+      "title": "Forest Stream",
+      "video": "assets/showcase/01_forest_stream.mp4",
+      "poster": "assets/showcase/01_forest_stream.jpg",
+      "sha256": "11e996aadf42ceaedbf1883d8debf676ec75717f6f741723741f8fb072be0e2b"
+    },
+    {
+      "id": "teen_sunshine",
+      "title": "In the Sun",
+      "video": "assets/showcase/02_teen_sunshine.mp4",
+      "poster": "assets/showcase/02_teen_sunshine.jpg",
+      "sha256": "a47440e5003a80d86f21fb8733f50a8ea11f1f2762282267b2c42ce741863350"
+    },
+    {
+      "id": "VIDGEN5S_0169112",
+      "title": "Forest Cat",
+      "video": "assets/showcase/03_spotted_cat.mp4",
+      "poster": "assets/showcase/03_spotted_cat.jpg",
+      "sha256": "a3b476ab82437a24f5fc7025d2846acff53876969e7b0771ee2a2d7102422164"
+    },
+    {
+      "id": "VIDGEN5S_0412502",
+      "title": "Last Light",
+      "video": "assets/showcase/04_white_hair_sunset.mp4",
+      "poster": "assets/showcase/04_white_hair_sunset.jpg",
+      "sha256": "046a28e597ea8b085b8906dd61ee4a045c6d85a99e6a9daebc031cac3104664f"
+    },
+    {
+      "id": "ascend_h3_snow_01",
+      "title": "Ascend-H3 / Snow",
+      "video": "assets/showcase/05_title_snow.mp4",
+      "poster": "assets/showcase/05_title_snow.jpg",
+      "sha256": "ff3a43349e36f73cecffa480b5e411d3a1421ec9d6b3f7add0de0a63b2c86983"
+    },
+    {
+      "id": "ascend_h3_garden_01",
+      "title": "Ascend-H3 / Garden",
+      "video": "assets/showcase/06_title_garden.mp4",
+      "poster": "assets/showcase/06_title_garden.jpg",
+      "sha256": "57818a5e4c963a3e768c6aa461c6a0f53c83e16f805511431a8ce093ed001e81"
+    },
+    {
+      "id": "ascend_h3_grass_01",
+      "title": "Ascend-H3 / Meadow",
+      "video": "assets/showcase/07_title_grass.mp4",
+      "poster": "assets/showcase/07_title_grass.jpg",
+      "sha256": "46f48a7a354abbc9c9940760c6e8326f53f13f2726071b752b1dc8dfe8b7499d"
+    },
+    {
+      "id": "chinese_woman_garden",
+      "title": "Garden Portrait",
+      "video": "assets/showcase/08_garden_woman.mp4",
+      "poster": "assets/showcase/08_garden_woman.jpg",
+      "sha256": "f3ce4c5593f4b8bfdb5f3d7c388f55cc5cb0f7b5fef6e02659ffd9bf65e189d1"
+    },
+    {
+      "id": "background_02",
+      "title": "Mountain Lake",
+      "video": "assets/showcase/09_mountain_lake.mp4",
+      "poster": "assets/showcase/09_mountain_lake.jpg",
+      "sha256": "8cb7a640877922c7b2761db32ddb80f69d469fd752b38a18c1571fda551326e1"
+    },
+    {
+      "id": "VIDGEN5S_0006675",
+      "title": "Cracked Desert",
+      "video": "assets/showcase/figure-19-01.mp4",
+      "poster": "assets/showcase/figure-19-01.jpg",
+      "sha256": "f7a31d6aad4c1ea413a6a821140a6dbda5e7f13040c7b24ab14f1808cd7edb69",
+      "paper": {
+        "figure": 19,
+        "row": 1,
+        "caseId": "dataset5s_003",
+        "pipeline": "pdmdgan50_fusion005"
+      }
+    },
+    {
+      "id": "VIDGEN5S_0058543",
+      "title": "River Fishing",
+      "video": "assets/showcase/figure-19-02.mp4",
+      "poster": "assets/showcase/figure-19-02.jpg",
+      "sha256": "f02fe0b6e6ab1acf248db14827b0245a835ad28500a01c1e01d73656e1ce181a",
+      "paper": {
+        "figure": 19,
+        "row": 2,
+        "caseId": "dataset5s_014",
+        "pipeline": "pdmdgan50_fusion005"
+      }
+    },
+    {
+      "id": "VIDGEN5S_0137643",
+      "title": "Feeding a Sparrow",
+      "video": "assets/showcase/figure-19-03.mp4",
+      "poster": "assets/showcase/figure-19-03.jpg",
+      "sha256": "80fa47b4762f7b320f9a102dc7b63b5ab78080fabb2956dc71bee35017d21640",
+      "paper": {
+        "figure": 19,
+        "row": 3,
+        "caseId": "dataset5s_024",
+        "pipeline": "pdmdgan50_fusion005"
+      }
+    },
+    {
+      "id": "VIDGEN5S_0254727",
+      "title": "Pan-Fried Mushrooms",
+      "video": "assets/showcase/figure-19-04.mp4",
+      "poster": "assets/showcase/figure-19-04.jpg",
+      "sha256": "adcbe5fbff631a70c7674880bb1c33ff0438fc301db9329c897a8faa5219acd3",
+      "paper": {
+        "figure": 19,
+        "row": 4,
+        "caseId": "dataset5s_030",
+        "pipeline": "pdmdgan50_fusion005"
+      }
+    },
+    {
+      "id": "VIDGEN5S_0277987",
+      "title": "Seasoning Pork",
+      "video": "assets/showcase/figure-19-05.mp4",
+      "poster": "assets/showcase/figure-19-05.jpg",
+      "sha256": "b3407d15528b8f1d5bbec5424b09cb319e0090c61cdb11b57860183e39b04cf2",
+      "paper": {
+        "figure": 19,
+        "row": 5,
+        "caseId": "dataset5s_034",
+        "pipeline": "pdmdgan50_fusion005"
+      }
+    },
+    {
+      "id": "VIDGEN5S_0279933",
+      "title": "Mixing Salad",
+      "video": "assets/showcase/figure-19-06.mp4",
+      "poster": "assets/showcase/figure-19-06.jpg",
+      "sha256": "10bed6e2cc39d2011e457bd3c7ff37a74509e24d44f1316089b490ddadee5d43",
+      "paper": {
+        "figure": 19,
+        "row": 6,
+        "caseId": "dataset5s_035",
+        "pipeline": "pdmdgan50_fusion005"
+      }
+    },
+    {
+      "id": "VIDGEN5S_0286133",
+      "title": "Pouring a Milkshake",
+      "video": "assets/showcase/figure-19-07.mp4",
+      "poster": "assets/showcase/figure-19-07.jpg",
+      "sha256": "8db19f3536c3792c8c2721136a9735c3c07d31855ba075ed6e3a6b2985f3d187",
+      "paper": {
+        "figure": 19,
+        "row": 7,
+        "caseId": "dataset5s_037",
+        "pipeline": "pdmdgan50_fusion005"
+      }
+    },
+    {
+      "id": "VIDGEN5S_0290199",
+      "title": "Scooping Flour",
+      "video": "assets/showcase/figure-20-01.mp4",
+      "poster": "assets/showcase/figure-20-01.jpg",
+      "sha256": "b9796b12f9cf32dc8fce9cc296829086cc4d499698f54bee3a38c524ca7ededa",
+      "paper": {
+        "figure": 20,
+        "row": 1,
+        "caseId": "dataset5s_038",
+        "pipeline": "pdmdgan50_fusion005"
+      }
+    },
+    {
+      "id": "VIDGEN5S_0508391",
+      "title": "Motorcycle Ride",
+      "video": "assets/showcase/figure-20-02.mp4",
+      "poster": "assets/showcase/figure-20-02.jpg",
+      "sha256": "f30d68849e4c0ded7e98972535a23fd716ee4b8c2ad5291ca4ea7e025ce9d5c8",
+      "paper": {
+        "figure": 20,
+        "row": 2,
+        "caseId": "dataset5s_076",
+        "pipeline": "pdmdgan50_fusion005"
+      }
+    },
+    {
+      "id": "VIDGEN5S_0078864",
+      "title": "Fire-Breathing Dragon",
+      "video": "assets/showcase/figure-20-03.mp4",
+      "poster": "assets/showcase/figure-20-03.jpg",
+      "sha256": "b10970efbffe01d1061ba5cd3fa4467ed870bb825bcfdc02594e51c84e8a4faf",
+      "paper": {
+        "figure": 20,
+        "row": 3,
+        "caseId": "dataset5s_083",
+        "pipeline": "pdmdgan50_fusion005"
+      }
+    },
+    {
+      "id": "VIDGEN5S_0007104",
+      "title": "Coastal Lighthouse",
+      "video": "assets/showcase/figure-20-04.mp4",
+      "poster": "assets/showcase/figure-20-04.jpg",
+      "sha256": "0b9b1392a62eb65da97c5f2483b216c3777f79d165caa758ece889c7bab560b3",
+      "paper": {
+        "figure": 20,
+        "row": 4,
+        "caseId": "dataset5s_096",
+        "pipeline": "pdmdgan50_fusion005"
+      }
+    },
+    {
+      "id": "VIDGEN5S_0017759",
+      "title": "Treehouse With Sails",
+      "video": "assets/showcase/figure-20-05.mp4",
+      "poster": "assets/showcase/figure-20-05.jpg",
+      "sha256": "b2cba7c5140cf1d3d44d0d43e876af7fb10625929a0e413a6d39e2e2a0fc0b3c",
+      "paper": {
+        "figure": 20,
+        "row": 5,
+        "caseId": "dataset5s_098",
+        "pipeline": "pdmdgan50_fusion005"
+      }
+    },
+    {
+      "id": "VIDGEN5S_0781087",
+      "title": "City Overlook",
+      "video": "assets/showcase/figure-20-06.mp4",
+      "poster": "assets/showcase/figure-20-06.jpg",
+      "sha256": "80024f0cb09fd26e3188d8364e5267981074bca633c4dbaabd2e9591ebedfe7b",
+      "paper": {
+        "figure": 20,
+        "row": 6,
+        "caseId": "dataset5s_099",
+        "pipeline": "pdmdgan50_fusion005"
+      }
+    },
+    {
+      "id": "VIDGEN5S_0065618",
+      "title": "Planet in Space",
+      "video": "assets/showcase/figure-20-07.mp4",
+      "poster": "assets/showcase/figure-20-07.jpg",
+      "sha256": "350b9f449d3b6040c3b0d35531dd84004d2517928f8e9be1c75d668f43bab317",
+      "paper": {
+        "figure": 20,
+        "row": 7,
+        "caseId": "dataset5s_010",
+        "pipeline": "pdmdgan50_fusion005"
+      }
+    },
+    {
+      "id": "VIDGEN5S_0317886",
+      "title": "Grilling Chicken",
+      "video": "assets/showcase/figure-21-01.mp4",
+      "poster": "assets/showcase/figure-21-01.jpg",
+      "sha256": "ed2db6ad4034fd68d9c63ed003e0c07419b4e80ce62d300ca9bf7306d216e904",
+      "paper": {
+        "figure": 21,
+        "row": 1,
+        "caseId": "dataset5s_041",
+        "pipeline": "pdmdgan50_fusion005"
+      }
+    },
+    {
+      "id": "VIDGEN5S_0367238",
+      "title": "Slicing Red Onion",
+      "video": "assets/showcase/figure-21-02.mp4",
+      "poster": "assets/showcase/figure-21-02.jpg",
+      "sha256": "aa4225ac7946f5250e7765b235c6ceae3ef147502516b88253cbae4464325c9c",
+      "paper": {
+        "figure": 21,
+        "row": 2,
+        "caseId": "dataset5s_043",
+        "pipeline": "pdmdgan50_fusion005"
+      }
+    },
+    {
+      "id": "VIDGEN5S_0834819",
+      "title": "Sleeping Infant",
+      "video": "assets/showcase/figure-21-03.mp4",
+      "poster": "assets/showcase/figure-21-03.jpg",
+      "sha256": "dfd71517d8a26dae702f28c3c1f537bbd824a6d2ab1f93a75b3d6aa9f327fcb9",
+      "paper": {
+        "figure": 21,
+        "row": 3,
+        "caseId": "dataset5s_057",
+        "pipeline": "pdmdgan50_fusion005"
+      }
+    },
+    {
+      "id": "VIDGEN5S_0047958",
+      "title": "Wakeboarding",
+      "video": "assets/showcase/figure-21-04.mp4",
+      "poster": "assets/showcase/figure-21-04.jpg",
+      "sha256": "6c7af842fbdd01eb660faef4a320bc06e2c5732801ec0c19ffd888ca844fd492",
+      "paper": {
+        "figure": 21,
+        "row": 4,
+        "caseId": "dataset5s_061",
+        "pipeline": "pdmdgan50_fusion005"
+      }
+    },
+    {
+      "id": "VIDGEN5S_0757653",
+      "title": "Track Cycling",
+      "video": "assets/showcase/figure-21-05.mp4",
+      "poster": "assets/showcase/figure-21-05.jpg",
+      "sha256": "f078022ca33978b8448172a1c36aecfc8cec8029169991878272e79d55d5cc2a",
+      "paper": {
+        "figure": 21,
+        "row": 5,
+        "caseId": "dataset5s_066",
+        "pipeline": "pdmdgan50_fusion005"
+      }
+    },
+    {
+      "id": "VIDGEN5S_0801655",
+      "title": "Bench Press",
+      "video": "assets/showcase/figure-21-06.mp4",
+      "poster": "assets/showcase/figure-21-06.jpg",
+      "sha256": "64d77abbd8fcac1ad724b10e6534b0b75c9eef65b958fb30d95578148e54f6b3",
+      "paper": {
+        "figure": 21,
+        "row": 6,
+        "caseId": "dataset5s_069",
+        "pipeline": "pdmdgan50_fusion005"
+      }
+    },
+    {
+      "id": "VIDGEN5S_0025741",
+      "title": "Forest River Boat",
+      "video": "assets/showcase/figure-21-07.mp4",
+      "poster": "assets/showcase/figure-21-07.jpg",
+      "sha256": "14b31cf8f88e494d6f611a231194d7f79e0f89ad9c18bbe802ce89cfd83a5ac6",
+      "paper": {
+        "figure": 21,
+        "row": 7,
+        "caseId": "dataset5s_070",
+        "pipeline": "pdmdgan50_fusion005"
+      }
+    },
+    {
+      "id": "paper22_wave_01",
+      "title": "Basalt Coast",
+      "video": "assets/showcase/figure-22-01.mp4",
+      "poster": "assets/showcase/figure-22-01.jpg",
+      "sha256": "796481672f67414cc00a00afd9cacb6522c9057306197d03c3fdd1fe94a2be92",
+      "paper": {
+        "figure": 22,
+        "row": 1,
+        "caseId": "wave_01",
+        "pipeline": "pipeline_1_2"
+      }
+    },
+    {
+      "id": "paper22_wave_02",
+      "title": "Porch Monologue",
+      "video": "assets/showcase/figure-22-02.mp4",
+      "poster": "assets/showcase/figure-22-02.jpg",
+      "sha256": "c54804cc28caed354a58c53a6da6c7256c6417e4927364366508cf2d57e3e17e",
+      "paper": {
+        "figure": 22,
+        "row": 2,
+        "caseId": "wave_02",
+        "pipeline": "pipeline_1_2"
+      }
+    },
+    {
+      "id": "paper22_four_03",
+      "title": "Model Sailboat",
+      "video": "assets/showcase/figure-22-03.mp4",
+      "poster": "assets/showcase/figure-22-03.jpg",
+      "sha256": "9425fc12383183a6d7c52b866c0cc0aed8bbaeeb1bfe4b41481ffb739b9f544f",
+      "paper": {
+        "figure": 22,
+        "row": 3,
+        "caseId": "four_03",
+        "pipeline": "pipeline_1_2"
+      }
+    }
+  ],
+  "comparisons": [
+    {
+      "id": "subject_motion_09",
+      "title": "Coffee Art",
+      "prompt": "A barista tilts a white ceramic cup and pours a thin stream of steamed milk from a small steel pitcher, forming a simple white heart in brown coffee. Warm cafe lighting, tight overhead angle, steady hands, a single continuous close-up.",
+      "sol": {
+        "video": "assets/comparison/subject_motion_09/sol.mp4",
+        "poster": "assets/comparison/subject_motion_09/sol.jpg",
+        "sha256": "336ad7c8aa716dbaa74407ae7708e0d38026132ad981f55fec79f9c168c5786e",
+        "candidate": false
+      },
+      "ours": {
+        "video": "assets/comparison/subject_motion_09/ours.mp4",
+        "poster": "assets/comparison/subject_motion_09/ours.jpg",
+        "sha256": "e81b3dfefc921fb9b25be702a9740fd21d3776507cd25761e15620a864169247",
+        "candidate": true
+      }
+    },
+    {
+      "id": "subject_motion_01",
+      "title": "Red Fox",
+      "prompt": "A red fox trots across a shallow blanket of fresh snow, pauses beside a dark pine trunk, and turns its head toward the camera. Fine snow falls around its orange coat. A low tracking camera follows smoothly in a single continuous wildlife shot.",
+      "sol": {
+        "video": "assets/comparison/subject_motion_01/sol.mp4",
+        "poster": "assets/comparison/subject_motion_01/sol.jpg",
+        "sha256": "852803ef4bbfa1814cff09ecc312b541883c7b2fbcb61cccfe9fa8418f315c20",
+        "candidate": false
+      },
+      "ours": {
+        "video": "assets/comparison/subject_motion_01/ours.mp4",
+        "poster": "assets/comparison/subject_motion_01/ours.jpg",
+        "sha256": "31a1828d518f70c0ea3ea5a6171b74a25b8278262703011d715ae94d86c74fb7",
+        "candidate": true
+      }
+    },
+    {
+      "id": "quality_semantics_04",
+      "title": "Fennec Fox",
+      "prompt": "A fennec fox sits on a wind-shaped sand dune, raises its large ears, and blinks as a thin veil of sand skims past. Warm golden light outlines its pale fur. Intimate low-angle close-up with distant dunes softly blurred, a single continuous shot.",
+      "sol": {
+        "video": "assets/comparison/quality_semantics_04/sol.mp4",
+        "poster": "assets/comparison/quality_semantics_04/sol.jpg",
+        "sha256": "681702f7c6f8afffbbe4e687fbfff6648da8b1c0c23ccc24237d854af53da191",
+        "candidate": false
+      },
+      "ours": {
+        "video": "assets/comparison/quality_semantics_04/ours.mp4",
+        "poster": "assets/comparison/quality_semantics_04/ours.jpg",
+        "sha256": "b96f6381abb10fb8d96fe5c3d5699f0f5eee6fc5829409201d8594b4c62e37ea",
+        "candidate": true
+      }
+    },
+    {
+      "id": "VIDGEN5S_0198477",
+      "title": "Man and Cow",
+      "prompt": "Cinematic, a medium long shot captures a man in a crisp, unbuttoned white cotton shirt and matching white trousers leading a large black and white cow across a vibrant green grassy field. The man holds a thin, worn leather lead rope connected to the cow's halter, walking in a wide, steady circle while the cow moves in sync behind him. The background features several colorful canvas exhibition tents under a bright, natural daylight sky. The camera uses a tracking shot to follow their circular movement, keeping both subjects centered as the man gently guides the animal through the grass. The man periodically glances back at the cow, his facial expression neutral and focused on the task, while the cow keeps its head low, its hooves pressing into the turf with rhythmic, soft thuds.",
+      "sol": {
+        "video": "assets/comparison/VIDGEN5S_0198477/sol.mp4",
+        "poster": "assets/comparison/VIDGEN5S_0198477/sol.jpg",
+        "sha256": "42643a7fc1af1a2540e8a8487caf3ca9640e308d871de3090bbd84a4ec7a4bce",
+        "candidate": false
+      },
+      "ours": {
+        "video": "assets/comparison/VIDGEN5S_0198477/ours.mp4",
+        "poster": "assets/comparison/VIDGEN5S_0198477/ours.jpg",
+        "sha256": "2af532adfe1b35b00d7f5a12f673d0503a4288dc50b13a06f1afbfec72b2908b",
+        "candidate": false
+      }
+    },
+    {
+      "id": "VIDGEN5S_0784275",
+      "title": "Woman in the Desert",
+      "prompt": "Cinematic, the camera holds a Static Shot with an extreme wide angle, framing a vast, undulating desert landscape. In the midground, a solitary adult woman walks slowly from the left side of the frame toward the center. She has long dark hair blowing freely and wears a vibrant, crimson-red chiffon dress with a long, flowing skirt that billows intensely in the wind. The surrounding setting consists of endless, fine-grained sand with large, rolling dunes towering into the background. The lighting originates from the setting sun near the distant horizon, casting a strong, directional golden-amber glow across the scene and carving deep, elongated shadows on the leeward slopes of the dunes. As the woman continues her steady trek, she keeps her head faced forward, her arms swaying naturally, while the sheer red fabric of her dress forcefully whips backward against her legs, emphasizing her small scale against the immense environment.",
+      "sol": {
+        "video": "assets/comparison/VIDGEN5S_0784275/sol.mp4",
+        "poster": "assets/comparison/VIDGEN5S_0784275/sol.jpg",
+        "sha256": "48312dcaeaf229ece465f2dca8f8c603ea946aa728922e5c30932f94e21f3741",
+        "candidate": false
+      },
+      "ours": {
+        "video": "assets/comparison/VIDGEN5S_0784275/ours.mp4",
+        "poster": "assets/comparison/VIDGEN5S_0784275/ours.jpg",
+        "sha256": "5ffde90533e0b8392add05201eb5b8b62a87c59fc2819ec0d02b05a1486c3a98",
+        "candidate": false
+      }
+    },
+    {
+      "id": "VIDGEN5S_0242473",
+      "title": "Leopard",
+      "prompt": "Cinematic, a medium tracking shot taken at the animal's eye level, the camera trucks left at a steady speed to follow the subject perfectly. An adult leopard with a sleek, muscular build and a vibrant golden coat marked by distinct, sharp black rosettes occupies the center frame. The background is heavily blurred due to a shallow depth of field, rendering a lush natural habitat of dark green trees and dense foliage into soft, out-of-focus shapes. Warm, dappled sunlight filters down from the upper right, casting shifting highlights across the leopard's back as it passes through the natural canopy. The leopard walks smoothly and gracefully on all fours from the right side of the frame toward the left. Its large paws step rhythmically over a textured forest floor of dry brown leaves and low green ferns. With each fluid stride, its shoulder muscles ripple visibly beneath its spotted fur. The leopard keeps its head slightly lowered, its intense gaze fixed straight ahead, while its long tail sways gently behind it to maintain balance as it seamlessly navigates the vibrant surroundings.",
+      "sol": {
+        "video": "assets/comparison/VIDGEN5S_0242473/sol.mp4",
+        "poster": "assets/comparison/VIDGEN5S_0242473/sol.jpg",
+        "sha256": "c3ee3145e4102841dda429c32fc60dc20695f8a86a9b1e256529d2da0b25de2b",
+        "candidate": false
+      },
+      "ours": {
+        "video": "assets/comparison/VIDGEN5S_0242473/ours.mp4",
+        "poster": "assets/comparison/VIDGEN5S_0242473/ours.jpg",
+        "sha256": "40c7f598cc75535ed01d428e27ea106e16c79b4823c46873ca8cfbc80e1ad9c6",
+        "candidate": false
+      }
+    }
+  ]
+}

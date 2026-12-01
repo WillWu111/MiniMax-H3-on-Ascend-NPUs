@@ -1,0 +1,9 @@
+/node_modules
+/.next
+/out
+*.log
+*.tsbuildinfo
+/next-env.d.ts
+.DS_Store
+.env*
+preview-*.png
