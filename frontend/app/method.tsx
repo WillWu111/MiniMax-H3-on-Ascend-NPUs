@@ -8,7 +8,27 @@ import StarBorder from "@/components/StarBorder";
 import { AnimatedBeam } from "@/components/ui/animated-beam";
 import { asset } from "./content";
 
-const paperFigure = asset("assets/evidence/figure-04a-cr-dmd.png");
+function PaperFigure({ file, label, width, height, alt }: {
+  file: string;
+  label: string;
+  width: number;
+  height: number;
+  alt: string;
+}) {
+  const src = asset("assets/evidence/" + file);
+  return (
+    <figure className="method-paper">
+      <img src={src} width={width} height={height} loading="lazy" decoding="async" alt={alt} />
+      <figcaption>
+        <span className="mono-label">{label}</span>
+        <StarBorder as="a" className="icon-btn" href={src} target="_blank" rel="noopener"
+          aria-label={"Open " + label + " at full size (new tab)"} title="Open full-size figure">
+          <ZoomIn aria-hidden="true" />
+        </StarBorder>
+      </figcaption>
+    </figure>
+  );
+}
 
 export function Method() {
   const reduced = useReducedMotion();
@@ -31,17 +51,8 @@ export function Method() {
             <p>Cross-resolution distillation</p>
           </div>
         </Reveal>
-        <figure className="method-paper">
-          <img src={paperFigure} width={1680} height={595} loading="lazy" decoding="async"
-            alt="Cross-resolution distillation training with a frozen upsampler, high-resolution PDMD, and a low-resolution GAN loss." />
-          <figcaption>
-            <span className="mono-label">Figure 4(a)</span>
-            <StarBorder as="a" className="icon-btn" href={paperFigure} target="_blank" rel="noopener"
-              aria-label="Open Figure 4(a) at full size (new tab)" title="Open full-size figure">
-              <ZoomIn aria-hidden="true" />
-            </StarBorder>
-          </figcaption>
-        </figure>
+        <PaperFigure file="figure-04a-cr-dmd.png" label="Figure 4(a)" width={1680} height={595}
+          alt="Cross-resolution distillation training with a frozen upsampler, high-resolution PDMD, and a low-resolution GAN loss." />
         <article className="method-module" aria-labelledby="distillation-title">
           <header className="method-module-heading">
             <span className="mono-label">CR-DMD</span>
@@ -63,6 +74,12 @@ export function Method() {
             )}
           </div>
         </article>
+        <div id="method-hardware" className="method-figures">
+          <PaperFigure file="vsa-kernel.png" label="NPU-efficient VSA" width={1750} height={806}
+            alt="Selected VSA blocks are packed into KV128 compute tiles on the NPU for shared online softmax." />
+          <PaperFigure file="multi-device.png" label="Hybrid parallelism" width={1750} height={559}
+            alt="Communication occurs before QKV projection with two NPUs and after it with four or eight, alongside tensor-parallel attention and sequence-parallel feed-forward layers." />
+        </div>
       </div>
     </section>
   );

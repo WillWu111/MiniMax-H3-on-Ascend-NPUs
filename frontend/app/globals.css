@@ -160,6 +160,8 @@ input[type="range"] { width: 100%; min-width: 0; margin: 0; accent-color: var(--
 .method-paper img { width: 100%; height: auto; border-radius: 6px; background: #fff; }
 .method-paper figcaption { display: flex; align-items: center; justify-content: space-between; gap: .6rem; padding-top: .55rem; }
 .method-paper .icon-btn { border-color: var(--edge); }
+.method-figures { display: grid; grid-template-columns: minmax(0,.7fr) minmax(0,1fr); gap: 1.2rem; margin-top: 1.85rem; padding-top: 1.45rem; border-top: 1px solid var(--edge); }
+.method-figures .method-paper { margin-bottom: 0; }
 .method-module { display: grid; grid-template-columns: minmax(0,.48fr) minmax(0,1fr); align-items: center; gap: .35rem 1.6rem; padding-top: 1.45rem; border-top: 1px solid var(--edge); }
 .method-module-heading h3 { margin-top: .3rem; font-size: 1.65rem; line-height: 1.15; font-weight: 690; }
 .distillation-flow { --flow-gap: 1.125rem; --branch-gap: 1.35rem; position: relative; isolation: isolate; display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: var(--branch-gap) var(--flow-gap); margin-block: auto; padding-block: .85rem; }
@@ -245,6 +247,7 @@ input[type="range"] { width: 100%; min-width: 0; margin: 0; accent-color: var(--
 
 @media (max-width: 800px) {
   :root { --gutter: 1.5rem; --nav-height: 3.7rem; }
+  .method-figures { grid-template-columns: minmax(0,1fr); }
   .hero h1 { font-size: 4.65rem; }
   .hero-inner { padding-bottom: 2.5rem; }
   .hero-text p { font-size: 1.22rem; }
