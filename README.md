@@ -96,6 +96,11 @@
 
 *The columns show one-third-resolution, half-resolution, and original pipeline outputs from left to right.*
 
+## Repository Layout
+
+- [`frontend/`](frontend/README.md): Next.js project page, static media, and local development instructions.
+- [`inference/`](inference/README.md): Ascend-H3 inference pipelines and setup instructions.
+
 ## Inference Code
 
 | Profile | H3 coarse stage | Input frames | NPU or GPU |
