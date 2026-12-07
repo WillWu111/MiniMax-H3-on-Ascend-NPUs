@@ -2,10 +2,16 @@
 
 MiniMax-H3 generates a coarse video and its audio. A frozen H3 latent upsampler and H3-to-LTX Mapper prepare the video for three SOL-attention LTX 2.5 denoising updates. [Project page](https://willwu111.github.io/MiniMax-H3-on-Ascend-NPUs/)
 
+![Ascend-H3 video examples spanning portraits, wildlife, stylized scenes, and landscapes](assets/teaser.webp)
+
 | Profile | H3 coarse stage | LTX fine stage | Input → output frames | Devices per node |
 | --- | --- | --- | --- | --- |
 | `third` | 448×256, **dense**, 40 blocks, pDMD+GAN G200, 2 updates | ×3 upsampler, Mapper, SOL, 3 updates | 124 → 121 | 1 NPU or 1 GPU |
 | `half` | 672×384, **VSA**, 50 blocks, pDMD+GAN G50, 4 updates | ×2 upsampler, Mapper, SOL, 3 updates | 124 → 121 or 345 → 345 | 1, 2, 4, or 8 NPUs or GPUs |
+
+## Method
+
+![Coarse-to-fine architecture with cross-resolution distribution matching distillation and Bézier-inspired refinement](assets/architecture.png)
 
 Both profiles output 1344×768 at 24 fps. The first LTX forward predicts a clean latent. The pipeline mixes 0.4 of the mapped H3 latent with 0.6 of the predicted clean latent, re-noises the result to σ = 0.725 using the original video Gaussian, and finishes the two remaining Euler updates. LTX video uses the schedule `(0.909375, 0.725, 0.421875, 0)` and the original distilled LoRA at strength 0.8. Stage 1 generates the audio. Stage 2 encodes that waveform as a clean audio condition and holds it fixed at σ = 0 throughout its three LTX forwards. The MP4 uses the Stage 1 waveform.
 
