@@ -68,7 +68,8 @@ def describe(profile, geometry, backend, devices, *, quantize=None, precompute_a
                "video_sigmas": profile.video_sigmas, "audio_sigmas": profile.audio_sigmas,
                "optimizations": optimizations},
         "ltx": {"steps": 3, "sigmas": LTX_SIGMAS, "taus": SOL_TAUS, "mapper_weight": MAPPER_WEIGHT,
-                "predicted_x0_weight": 1 - MAPPER_WEIGHT, "audio": "native H3 decoded audio"},
+                "predicted_x0_weight": 1 - MAPPER_WEIGHT, "audio": "native H3 decoded audio",
+                "audio_frozen": True, "audio_sigma": 0.0},
     }
 
 

@@ -1,3 +1,4 @@
+from importlib.util import find_spec
 import json
 from pathlib import Path
 import tempfile
@@ -37,6 +38,8 @@ class RecipeTests(unittest.TestCase):
                         self.assertEqual(result["ltx"]["mapper_weight"], 0.4)
                         self.assertEqual(result["ltx"]["predicted_x0_weight"], 0.6)
                         self.assertEqual(result["ltx"]["sigmas"], LTX_SIGMAS)
+                        self.assertTrue(result["ltx"]["audio_frozen"])
+                        self.assertEqual(result["ltx"]["audio_sigma"], 0.0)
                         active = backend == "npu" and count > 1
                         self.assertEqual(result["h3"]["optimizations"],
                                          {"quantize": active, "precompute_adaln": active})
@@ -137,6 +140,41 @@ class TensorTests(unittest.TestCase):
                 torch.testing.assert_close(got, again, rtol=0, atol=0)
             self.assertEqual(tuple(first[0].shape), geometry.video_shape(profile))
             self.assertEqual(tuple(first[1].shape), (2, 32, 207))
+
+    @unittest.skipUnless(find_spec("ltx_core") and find_spec("ltx_pipelines"), "Native LTX packages are needed")
+    def test_ltx_audio_condition_uses_zero_sigma_on_every_video_step(self):
+        from ltx_core.components.patchifiers import AudioPatchifier, VideoLatentPatchifier
+        from ltx_core.tools import AudioLatentTools, VideoLatentTools
+        from ltx_core.types import AudioLatentShape, VideoLatentShape
+        from ltx_pipelines.utils.denoisers import SimpleDenoiser
+        from h3_release.stage2 import frozen_audio_state
+
+        torch = self.torch
+        device = torch.device("cpu")
+        dtype = torch.bfloat16
+        shape = AudioLatentShape(1, 8, 5, 16)
+        tools = AudioLatentTools(AudioPatchifier(1), shape)
+        audio = torch.arange(640).reshape(shape).to(dtype)
+        frozen = frozen_audio_state(tools, audio)
+        clean_tokens = tools.create_initial_state(device, dtype, audio).latent
+        v = VideoLatentTools(VideoLatentPatchifier(1), VideoLatentShape(1, 128, 2, 2, 2), 24.0)
+        video = v.create_initial_state(device, dtype)
+        denoiser = SimpleDenoiser(v_context=torch.zeros(1, 2, 4), a_context=torch.zeros(1, 2, 4))
+        sigmas = torch.tensor(LTX_SIGMAS)
+        self.assertTrue(frozen.frozen)
+        self.assertEqual(frozen.denoise_mask.count_nonzero().item(), 0)
+
+        for index, expected_sigma in enumerate(sigmas[:-1]):
+            def inspect(*, video, audio, perturbations):
+                self.assertTrue(audio.enabled)
+                torch.testing.assert_close(audio.latent, clean_tokens, rtol=0, atol=0)
+                torch.testing.assert_close(audio.sigma, torch.zeros_like(audio.sigma), rtol=0, atol=0)
+                torch.testing.assert_close(audio.timesteps, torch.zeros_like(audio.timesteps), rtol=0, atol=0)
+                torch.testing.assert_close(video.sigma, expected_sigma.expand_as(video.sigma), rtol=0, atol=0)
+                return video.latent, audio.latent
+
+            with self.subTest(step=index):
+                denoiser(inspect, video, frozen, sigmas, index)
 
 
 if __name__ == "__main__":

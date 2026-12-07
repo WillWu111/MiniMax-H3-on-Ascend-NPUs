@@ -63,6 +63,13 @@ def encode_waveform(asset, waveform, shape, device):
     return check_shape(result, shape, "LTX audio condition")
 
 
+def frozen_audio_state(audio_tools, audio):
+    import torch
+
+    state = audio_tools.create_initial_state(audio.device, audio.dtype, initial_latent=audio)
+    return replace(state, denoise_mask=torch.zeros_like(state.denoise_mask), frozen=True)
+
+
 def decode_output(decoder_path, latent, waveform, generator, geometry, target, device):
     import torch
     from diffusers.utils.export_utils import encode_video
@@ -162,11 +169,11 @@ def refine(profile, geometry, assets, latent_path, audio_path, context_path, out
     generator = torch.Generator(device=device).manual_seed(seed)
     noiser = CaptureNoise(generator)
     v = create_noised_state(video_tools, [], noiser, torch.bfloat16, device, noise_scale=LTX_SIGMAS[0], initial_latent=clean)
-    a = create_noised_state(audio_tools, [], noiser, torch.bfloat16, device, noise_scale=LTX_SIGMAS[0], initial_latent=audio)
-    if len(noiser.draws) != 2:
-        raise RuntimeError("Expected one Gaussian draw for each of video and audio")
+    a = frozen_audio_state(audio_tools, audio)
+    if len(noiser.draws) != 1:
+        raise RuntimeError("Expected one Gaussian draw for the LTX video latent")
     if world > 1:
-        for value in (v.latent, a.latent, noiser.draws[0]):
+        for value in (v.latent, noiser.draws[0]):
             dist.broadcast(value, src=0)
     grid = torch.tensor(LTX_SIGMAS, device=device, dtype=torch.float32)
     stepper = EulerDiffusionStep()
@@ -178,12 +185,11 @@ def refine(profile, geometry, assets, latent_path, audio_path, context_path, out
             start = time.perf_counter()
             autocast = torch.autocast("npu", dtype=torch.bfloat16) if device.type == "npu" else nullcontext()
             with autocast:
-                vr, ar = denoiser(model, v, a, grid, i)
+                vr, _ = denoiser(model, v, a, grid, i)
             if i == 0:
                 v = replace(v, latent=fuse_and_renoise(vr.denoised, v.clean_latent, noiser.draws[0], LTX_SIGMAS[1]))
             else:
                 v = _step_state(v, vr.denoised, stepper, grid, i)
-            a = _step_state(a, ar.denoised, stepper, grid, i)
             check_shape(v.latent, tuple(v.clean_latent.shape), "denoised LTX video state")
             synchronize(device)
             timings.append(time.perf_counter() - start)
@@ -202,6 +208,7 @@ def refine(profile, geometry, assets, latent_path, audio_path, context_path, out
         target = output / "video.mp4"
         decode_output(assets["ltx_video_vae"], final, waveform, generator, geometry, target, device)
         write_json(output / "stage2.json", {"steps": 3, "sigmas": LTX_SIGMAS, "taus": SOL_TAUS,
+                   "audio_frozen": True, "audio_sigma": 0.0,
                    "mapper_weight": MAPPER_WEIGHT, "predicted_x0_weight": 1 - MAPPER_WEIGHT,
                    "ltx_lora_strength": 0.8, "route": route, "seed": seed, "video_sha256": sha256(target),
                    "frames": geometry.output_frames, "fps": FPS, "resolution": [WIDTH, HEIGHT],
