@@ -1,0 +1,22 @@
+# Validation scope
+
+## Release code
+
+- Fourteen recipe, tensor, and Ascend route tests passed with PyTorch on CPU. They cover profile and worker launch selection for 1, 2, 4, and 8 ranks, all four quantization and AdaLN option combinations, AdaLN projection equivalence, VSA and SOL dispatch, H3 packing and Gaussian construction, and the 0.4 Mapper fusion update.
+- The archived 107-token H3 Qwen embedding and fixed LTX AV text cache passed the real cache loaders on CPU. The original LTX adapter header contains the expected 1,660 A/B pairs.
+- Seven CUDA contract tests passed on CPU. They cover mocked 2-, 4-, and 8-rank Ulysses layouts, the vLLM-Omni call interface, three SOL updates at both frame lengths, and resource cleanup.
+- H3 post-QKV exchange and LTX video TP/SP passed CPU Gloo BF16 collective checks at 2, 4, and 8 ranks. They cover H3's padded token sharding and Q/K/V/gate round trip, LTX's head exchange, and video-to-audio context gather. Mock Ascend builds checked all six VSA and seven SOL output targets with the real CMake source trees.
+- The integrated release entry point has no completed device smoke run. The mock builds did not compile with CANN, and the CPU contracts did not execute CUDA or NPU inference.
+
+```bash
+python -m unittest discover -s tests -v
+python -m unittest h3_release.cuda.test_contract -v
+```
+
+## Historical evidence used for integration
+
+- Third G200 ran 40 dense H3 blocks, two denoising updates, and the video sigma schedule `1 → .8 → 0`. The original 0.4 Mapper fusion example uses the third G200 capture and a three-step LTX refiner.
+- Half G50 ran 50 FastH3 VSA blocks with frozen gates, its continuing FM adapter, and four denoising updates. Native Ascend and CUDA SOL routes were measured on separate historical refiner jobs. Historical Tp/Sp measurements use the corresponding accelerator packages and their frozen prompt caches.
+- The fast Ascend communication profile comes from the measured half-resolution post-QKV Ulysses runs and LTX video TP/SP runs. Some H3 microbenchmarks used FastH3 without the G50 adapter. The new W8A8 adapter wrapper quantizes the linear base and keeps the learned G50 low-rank contribution in its original floating-point path. The release has no latency claim transferred from the microbenchmarks.
+
+Successful hardware runs write the requested student checksum, attention route and call counts, three LTX step timings, and the full audio/video decode receipt. CLI `doctor` checks asset paths and checksums.

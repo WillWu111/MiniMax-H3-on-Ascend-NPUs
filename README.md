@@ -10,6 +10,13 @@ npm run dev
 Use the localhost URL printed by Next.js. `npm run build` creates a static
 export in `out/`.
 
+## Inference code
+
+The [Ascend-H3 inference package](inference/) provides the single-device
+one-third-resolution Dense pipeline and the half-resolution VSA pipeline
+on 1, 2, 4, or 8 NPUs or GPUs. The package documents the external weights
+and native kernels, along with the Ascend W8A8 and AdaLN options.
+
 ## GitHub Pages
 
 The deployment target is the
@@ -64,6 +71,5 @@ Performance workloads (124/345 frames) are independent of the visual clips.
 Method opens with the original Figure 4(a) from the paper, followed by
 the CR-DMD training flow.
 
-This repository contains the website and its displayed media, not the
-anonymous review PDF or the working assets. The deployment panel uses
-actual paper figure stills.
+The repository contains the website, its displayed media, and the inference
+code. The deployment panel uses actual paper figure stills.
