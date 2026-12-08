@@ -1,9 +1,7 @@
-<h1 align="center">Ascend-H3</h1>
-
-<p align="center">
-  <strong>MiniMax-H3 on Ascend NPUs</strong><br>
+<h1 align="center">
+  MiniMax-H3 on Ascend NPUs<br>
   Comprehensive Optimization for Efficient Deployment
-</p>
+</h1>
 
 <p align="center">
   <strong>Yunfeng Wu</strong><sup>1,2,*</sup>&nbsp;&nbsp;
@@ -40,6 +38,17 @@
 
 ![Ascend-H3 video samples with portraits, wildlife, stylized scenes, and landscapes](inference/assets/teaser.webp)
 
+## Introduction
+
+Ascend-H3 accelerates MiniMax-H3 video generation with a coarse-to-fine pipeline. A distilled H3 generator produces a low-resolution video draft and its audio. An LTX 2.5 refiner adds high-resolution detail while using the mapped draft to guide the composition. On Ascend NPUs, the pipeline also optimizes sparse attention kernels and communication across devices.
+
+At 1344 × 768, the project benchmarks report these end-to-end speedups over MiniMax-H3 on the same device. [Project benchmarks](https://willwu111.github.io/MiniMax-H3-on-Ascend-NPUs/#results)
+
+| Device | 124 frames | 345 frames |
+| --- | ---: | ---: |
+| **Ascend 910B** | **24.7×** | **66.3×** |
+| **NVIDIA A100** | **14.8×** | **48.1×** |
+
 ## Method
 
 ![Cross-resolution distribution matching distillation and Bézier-inspired refinement](inference/assets/architecture.png)
@@ -62,31 +71,6 @@
         <img src="inference/assets/multi-device.png" width="420" alt="The paper's communication schedules place exchanges before QKV for two NPUs and after QKV for four or eight NPUs.">
       </a>
     </td>
-  </tr>
-</table>
-
-## Speedup and User Study
-
-<table>
-  <tr>
-    <th align="center">Speedup on Ascend</th>
-    <th align="center">User Study</th>
-  </tr>
-  <tr>
-    <td align="center" valign="middle">
-      <a href="inference/assets/speedup.png">
-        <img src="inference/assets/speedup.png" width="400" alt="The paper's coarse-to-fine benchmarks report 24.7× and 25.6× end-to-end speedups at half and one-third resolution.">
-      </a>
-    </td>
-    <td align="center" valign="middle">
-      <a href="inference/assets/user-study.png">
-        <img src="inference/assets/user-study.png" width="440" alt="Grouped bar charts of human preferences and GPT scores for video and audio quality across six models.">
-      </a>
-    </td>
-  </tr>
-  <tr>
-    <td align="center">Single Ascend 910B, 124 frames at 1344×768.</td>
-    <td align="center">Human preferences and GPT scores for video and audio quality.</td>
   </tr>
 </table>
 
