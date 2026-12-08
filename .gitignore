@@ -7,3 +7,21 @@
 .DS_Store
 .env*
 preview-*.png
+
+# Python inference artifacts
+__pycache__/
+*.py[cod]
+*.egg-info/
+/build/
+/dist/
+/.venv/
+/assets.local.json
+/weights/
+/external/
+/runs/
+*.safetensors
+*.pt
+*.pth
+*.so
+*.mp4
+!/frontend/public/**/*.mp4

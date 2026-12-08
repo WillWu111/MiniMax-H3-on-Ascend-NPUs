@@ -12,11 +12,11 @@
 
 <p align="center">
   <a href="https://vi.sjtu.edu.cn/index.php/articles/bulletin/13">
-    <img src="inference/assets/sjtu-logo.png" height="94" alt="Shanghai Jiao Tong University logo">
+    <img src="assets/sjtu-logo.png" height="94" alt="Shanghai Jiao Tong University logo">
   </a>
   &nbsp;&nbsp;
   <a href="https://www.hku.hk/en/about-hku/university-identity/basic-specifications">
-    <img src="inference/assets/hku-logo.jpg" height="94" alt="The University of Hong Kong logo">
+    <img src="assets/hku-logo.jpg" height="94" alt="The University of Hong Kong logo">
   </a>
 </p>
 
@@ -32,11 +32,10 @@
 
 <p align="center">
   <a href="https://willwu111.github.io/MiniMax-H3-on-Ascend-NPUs/"><strong>Project Page</strong></a>
-  &nbsp;·&nbsp; <a href="#method">Method</a>
-  &nbsp;·&nbsp; <a href="#inference-code">Inference Code</a>
+  &nbsp;·&nbsp; <a href="https://arxiv.org/pdf/2612.09934"><strong>arXiv Paper</strong></a>
 </p>
 
-![Ascend-H3 video samples with portraits, wildlife, stylized scenes, and landscapes](inference/assets/teaser.webp)
+![Ascend-H3 video samples with portraits, wildlife, stylized scenes, and landscapes](assets/teaser.webp)
 
 ## Introduction
 
@@ -55,7 +54,7 @@ The project benchmarks measure single-device, end-to-end speedups over MiniMax-H
 
 ## Method
 
-![Cross-resolution distribution matching distillation and Bézier-inspired refinement](inference/assets/architecture.png)
+![Cross-resolution distribution matching distillation and Bézier-inspired refinement](assets/architecture.png)
 
 **(a) Cross-resolution distillation.** The H3 student establishes scene layout and motion at low resolution. During training, a frozen LBH upsampler lifts the student's clean video latent to the teacher's resolution. The teacher and fake-score network evaluate the same noisy high-resolution latent to construct the projected distillation update. A discriminator compares the student's clean coarse latents with real latents at the same resolution, giving direct feedback on draft artifacts.
 
@@ -70,13 +69,13 @@ The project benchmarks measure single-device, end-to-end speedups over MiniMax-H
   </tr>
   <tr>
     <td align="center" valign="middle">
-      <a href="inference/assets/vsa-kernel.png">
-        <img src="inference/assets/vsa-kernel.png" width="420" alt="VSA packs selected KV64 blocks into Ascend KV128 compute tiles for online softmax.">
+      <a href="assets/vsa-kernel.png">
+        <img src="assets/vsa-kernel.png" width="420" alt="VSA packs selected KV64 blocks into Ascend KV128 compute tiles for online softmax.">
       </a>
     </td>
     <td align="center" valign="middle">
-      <a href="inference/assets/multi-device.png">
-        <img src="inference/assets/multi-device.png" width="420" alt="The paper's communication schedules place exchanges before QKV for two NPUs and after QKV for four or eight NPUs.">
+      <a href="assets/multi-device.png">
+        <img src="assets/multi-device.png" width="420" alt="The paper's communication schedules place exchanges before QKV for two NPUs and after QKV for four or eight NPUs.">
       </a>
     </td>
   </tr>
@@ -84,7 +83,7 @@ The project benchmarks measure single-device, end-to-end speedups over MiniMax-H
 
 ## Our Coarse-to-Fine Results
 
-![Frame sequences for the one-third-resolution, half-resolution, and original pipeline, showing a basalt coast, porch portrait, and model sailboat](inference/assets/figure-22.webp)
+![Frame sequences for the one-third-resolution, half-resolution, and original pipeline, showing a basalt coast, porch portrait, and model sailboat](assets/figure-22.webp)
 
 *The columns show one-third-resolution, half-resolution, and original pipeline outputs from left to right.*
 
@@ -100,7 +99,6 @@ The project benchmarks measure single-device, end-to-end speedups over MiniMax-H
 Use Python 3.11+, FFmpeg, and FFprobe. Install the MiniMax-H3-enabled Diffusers and Transformers runtimes, LTX 2.5, and the Sana Sol-H3-Spark runtime. Run these commands from the repository root.
 
 ```bash
-cd inference
 python -m pip install -e .
 cp assets.example.json assets.local.json
 ```
@@ -128,3 +126,17 @@ For GPU, use `--backend cuda` and `CUDA_VISIBLE_DEVICES`. Set `H3_FASTVIDEO_ROOT
 | **CUDA** | SOL Triton for refinement and FastVideo VSA for half-resolution H3. Multi-card runs also use vLLM-Omni and LTX multi-GPU kernels. |
 
 Configure local paths under `paths` in the manifest. For text conditioning, supply the H3 text encoder and LTX Gemma assets or provide `--h3-text-cache` and `--ltx-text-cache`. The Ascend reference runtime uses CANN 9.0.1, PyTorch 2.10.0, and torch-npu 2.10.0.post2.
+
+## Citation 📚
+
+```bibtex
+@misc{wu2026minimaxh3ascendnpus,
+  title         = {{MiniMax-H3 on Ascend NPUs: Comprehensive Optimization for Efficient Deployment}},
+  author        = {Yunfeng Wu and Liwei Xu and Zihao He and Songhua Liu},
+  year          = {2026},
+  eprint        = {2612.09934},
+  archivePrefix = {arXiv},
+  primaryClass  = {cs.CV},
+  url           = {https://arxiv.org/abs/2612.09934}
+}
+```

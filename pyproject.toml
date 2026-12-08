@@ -7,7 +7,7 @@ name = "h3-progressive-release"
 version = "0.1.0"
 description = "Two-stage MiniMax-H3 and LTX 2.5 generation"
 requires-python = ">=3.11"
-readme = "README.md"
+readme = "INFERENCE.md"
 
 [project.scripts]
 h3-progressive = "h3_release.cli:main"
