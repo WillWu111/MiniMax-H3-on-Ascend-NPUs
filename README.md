@@ -31,8 +31,9 @@
 </p>
 
 <p align="center">
-  <a href="https://willwu111.github.io/MiniMax-H3-on-Ascend-NPUs/"><strong>Project Page</strong></a>
-  &nbsp;·&nbsp; <a href="https://arxiv.org/pdf/2612.09934"><strong>arXiv Paper</strong></a>
+  <a href="https://willwu111.github.io/MiniMax-H3-on-Ascend-NPUs/"><img src="https://img.shields.io/badge/Project%20Page-2563eb" alt="Project Page"></a>
+  <a href="https://arxiv.org/pdf/2612.09934"><img src="https://img.shields.io/badge/arXiv-2612.09934-b31b1b?logo=arxiv&amp;logoColor=white" alt="arXiv paper 2612.09934"></a>
+  <a href="https://github.com/WillWu111/MiniMax-H3-on-Ascend-NPUs/stargazers"><img src="https://img.shields.io/github/stars/WillWu111/MiniMax-H3-on-Ascend-NPUs?style=flat&amp;logo=github&amp;label=Stars" alt="GitHub stars"></a>
 </p>
 
 ![Ascend-H3 video samples with portraits, wildlife, stylized scenes, and landscapes](assets/teaser.webp)
