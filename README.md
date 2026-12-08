@@ -42,12 +42,16 @@
 
 Ascend-H3 accelerates MiniMax-H3 video generation with a coarse-to-fine pipeline. A distilled H3 generator produces a low-resolution video draft and its audio. An LTX 2.5 refiner adds high-resolution detail while using the mapped draft to guide the composition. On Ascend NPUs, the pipeline also optimizes sparse attention kernels and communication across devices.
 
-At 1344 × 768, the project benchmarks report these end-to-end speedups over MiniMax-H3 on the same device. [Project benchmarks](https://willwu111.github.io/MiniMax-H3-on-Ascend-NPUs/#results)
+The project benchmarks measure single-device, end-to-end speedups over MiniMax-H3 at **1344 × 768**.
 
-| Device | 124 frames | 345 frames |
-| --- | ---: | ---: |
-| **Ascend 910B** | **24.7×** | **66.3×** |
-| **NVIDIA A100** | **14.8×** | **48.1×** |
+**Ascend 910B** reaches $\textcolor{red}{\mathbf{24.7\times}}$ at 124 frames and $\textcolor{red}{\mathbf{66.3\times}}$ at 345 frames.\
+**NVIDIA A100** reaches $\textcolor{red}{\mathbf{14.8\times}}$ at 124 frames and $\textcolor{red}{\mathbf{48.1\times}}$ at 345 frames. [Project benchmarks](https://willwu111.github.io/MiniMax-H3-on-Ascend-NPUs/#results)
+
+## Contributions
+
+- **NPU-efficient sparse attention.** We pack selected KV64 blocks into KV128 tiles and compact valid boundary tokens to improve Ascend Cube utilization while retaining VSA's routing.
+- **Cross-resolution training and refinement.** A frozen latent upsampler connects the low-resolution student to a full-resolution teacher for distribution matching. Adversarial supervision improves the coarse draft directly, and Bézier-inspired refinement uses that draft to guide high-resolution detail.
+- **Device-aware inference.** We combine tensor-parallel attention with sequence-parallel FFNs and schedule communication around the QKV projection based on the number of devices.
 
 ## Method
 
@@ -80,19 +84,12 @@ At 1344 × 768, the project benchmarks report these end-to-end speedups over Min
 
 *The columns show one-third-resolution, half-resolution, and original pipeline outputs from left to right.*
 
-## Repository Layout
-
-- [`frontend/`](frontend/README.md): Next.js project page, static media, and local development instructions.
-- [`inference/`](inference/README.md): Ascend-H3 inference pipelines and setup instructions.
-
 ## Inference Code
 
 | Profile | H3 coarse stage | Input frames | NPU or GPU |
 | --- | --- | --- | --- |
-| **1/3** (`third`) | Dense · 2 steps · G200 | 124 | 1 device |
-| **1/2** (`half`) | VSA · 4 steps · G50 | 124 or 345 | 1, 2, 4, or 8 devices |
-
-Both profiles use three-step LTX refinement with a Mapper weight of 0.4 and frozen audio conditioning at σ = 0.
+| **1/3** (`third`) | Dense · 2 steps | 124 | 1 device |
+| **1/2** (`half`) | VSA · 4 steps | 124 or 345 | 1, 2, 4, or 8 devices |
 
 ### Quickstart
 
@@ -121,8 +118,8 @@ For GPU, use `--backend cuda` and `CUDA_VISIBLE_DEVICES`. Set `H3_FASTVIDEO_ROOT
 | Component | Required assets |
 | --- | --- |
 | **Shared** | MiniMax-H3 transformer and audio VAE, H3 upsampler and H3-to-LTX Mapper, LTX 2.5 22B Dev, distilled LoRA, and LTX audio/video VAEs |
-| **1/3** | FM4000 adapter (`third_fm`) and G200 student (`third_student`) |
-| **1/2** | FastH3 four-step VSA adapter (`fasth3`) and G50 student (`half_student`) |
+| **1/3** | FM4000 adapter (`third_fm`) and two-step student (`third_student`) |
+| **1/2** | FastH3 four-step VSA adapter (`fasth3`) and four-step student (`half_student`) |
 | **Ascend** | SOL R5 for refinement and VSA v3 for half-resolution H3 |
 | **CUDA** | SOL Triton for refinement and FastVideo VSA for half-resolution H3. Multi-card runs also use vLLM-Omni and LTX multi-GPU kernels. |
 
