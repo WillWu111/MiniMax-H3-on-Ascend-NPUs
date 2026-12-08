@@ -45,7 +45,7 @@ Ascend-H3 accelerates MiniMax-H3 video generation with a coarse-to-fine pipeline
 The project benchmarks measure single-device, end-to-end speedups over MiniMax-H3 at **1344 × 768**.
 
 **Ascend 910B** reaches $\textcolor{red}{\mathbf{24.7\times}}$ at 124 frames and $\textcolor{red}{\mathbf{66.3\times}}$ at 345 frames.\
-**NVIDIA A100** reaches $\textcolor{red}{\mathbf{14.8\times}}$ at 124 frames and $\textcolor{red}{\mathbf{48.1\times}}$ at 345 frames. [Project benchmarks](https://willwu111.github.io/MiniMax-H3-on-Ascend-NPUs/#results)
+**NVIDIA A100** reaches $\textcolor{red}{\mathbf{14.8\times}}$ at 124 frames and $\textcolor{red}{\mathbf{48.1\times}}$ at 345 frames.
 
 ## Contributions
 
@@ -57,7 +57,11 @@ The project benchmarks measure single-device, end-to-end speedups over MiniMax-H
 
 ![Cross-resolution distribution matching distillation and Bézier-inspired refinement](inference/assets/architecture.png)
 
-**(a) Cross-resolution distillation** supervises the upsampled draft with distribution matching and applies adversarial supervision to the low-resolution draft. **(b) Bézier-inspired refinement** uses the mapped draft to guide high-resolution detail and preserve the coarse composition.
+**(a) Cross-resolution distillation.** The H3 student establishes scene layout and motion at low resolution. During training, a frozen LBH upsampler lifts the student's clean video latent to the teacher's resolution. The teacher and fake-score network evaluate the same noisy high-resolution latent to construct the projected distillation update. A discriminator compares the student's clean coarse latents with real latents at the same resolution, giving direct feedback on draft artifacts.
+
+**(b) Bézier-inspired refinement.** At inference, the upsampler and Mapper turn the coarse video latent into a clean LTX reference. After the first denoising prediction, we blend the estimated clean latent with that reference, re-noise the blend to the next noise level, and finish denoising. The reference acts as a control point that guides detail recovery while preserving the coarse composition.
+
+**Ascend execution.** The VSA kernel packs selected KV64 blocks into KV128 Cube tiles, compacts valid boundary tokens, and shares the online softmax normalization across valid keys. The paper's multi-NPU design splits attention across heads and keeps feed-forward computation local to each token shard. It exchanges activations before QKV projection on two NPUs and after projection on four or eight NPUs.
 
 <table>
   <tr>
@@ -124,7 +128,3 @@ For GPU, use `--backend cuda` and `CUDA_VISIBLE_DEVICES`. Set `H3_FASTVIDEO_ROOT
 | **CUDA** | SOL Triton for refinement and FastVideo VSA for half-resolution H3. Multi-card runs also use vLLM-Omni and LTX multi-GPU kernels. |
 
 Configure local paths under `paths` in the manifest. For text conditioning, supply the H3 text encoder and LTX Gemma assets or provide `--h3-text-cache` and `--ltx-text-cache`. The Ascend reference runtime uses CANN 9.0.1, PyTorch 2.10.0, and torch-npu 2.10.0.post2.
-
-### Validation
-
-`doctor` checks asset paths and pinned checksums. CPU tests cover tensor layouts, 2-, 4-, and 8-rank BF16 exchanges, and frozen audio across all three LTX forwards. The released entry point still awaits an end-to-end NPU or CUDA smoke run. Successful runs produce `video.mp4`, `request.json`, and per-stage receipts.
