@@ -1,5 +1,10 @@
 import media from "./media.json";
 
+export const projectLinks = {
+  code: "https://github.com/WillWu111/MiniMax-H3-on-Ascend-NPUs",
+  paper: "https://arxiv.org/pdf/2612.09934",
+} as const;
+
 export const asset = (file: string) => (process.env.NEXT_PUBLIC_BASE_PATH ?? "") + "/" + file;
 export const showcase = media.showcase;
 

@@ -452,6 +452,8 @@ html.lenis, html.lenis body { scroll-behavior: auto !important; }
 .resources-grid h2 { margin-block: .65rem; font-size: 2rem; line-height: 1.12; font-weight: 690; }
 .resources-grid p { color: var(--muted); max-width: 31rem; }
 .resource-status { align-self: start; padding-top: .65rem; border-top: 1px solid var(--edge); }
+.resource-status a { text-decoration: underline; text-underline-offset: .2em; }
+.resource-status a:hover { color: var(--accent); }
 
 @media (max-width: 1050px) {
   .cinema-title { width: min(100%, 48rem); }

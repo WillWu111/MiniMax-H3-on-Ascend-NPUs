@@ -6,7 +6,7 @@ import StrokeText from "@/components/StrokeText";
 import BubbleMenu from "@/components/BubbleMenu";
 import StarBorder from "@/components/StarBorder";
 import { NumberTicker } from "@/components/ui/number-ticker";
-import { asset, keyResults, showcase } from "./content";
+import { asset, keyResults, projectLinks, showcase } from "./content";
 
 const menuItems = [
   { label: "Showcase", href: "#showcase", rotation: -3 },
@@ -138,7 +138,8 @@ export function Hero() {
           <p>Efficient video generation on Ascend.</p>
           <div className="cinema-actions">
             <StarBorder as="a" className="btn btn-primary" href="#showcase" alwaysOn color="#ffffff" trailColor="#f8ffcc" glow={0.25}><Play size={16} /> Explore results</StarBorder>
-            <StarBorder as="a" className="btn btn-quiet cinema-secondary" href="#resources">Paper &amp; resources</StarBorder>
+            <StarBorder as="a" className="btn btn-quiet cinema-secondary" href={projectLinks.code} target="_blank" rel="noopener noreferrer">Code</StarBorder>
+            <StarBorder as="a" className="btn btn-quiet cinema-secondary" href={projectLinks.paper} target="_blank" rel="noopener noreferrer">Paper</StarBorder>
           </div>
         </div>
         {!unavailable && (

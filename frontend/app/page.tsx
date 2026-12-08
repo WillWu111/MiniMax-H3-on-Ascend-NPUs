@@ -5,6 +5,7 @@ import { Engine, FullStack } from "./engine";
 import { Experiments, Deployment } from "./experiments";
 import { ScrollDirector } from "./scroll-director";
 import { Reveal } from "./effects";
+import { projectLinks } from "./content";
 
 export default function Home() {
   return (
@@ -30,8 +31,7 @@ export default function Home() {
             <p>MiniMax-H3 on Ascend NPUs: Comprehensive Optimization for Efficient Deployment.</p>
           </div>
           <div className="resource-status">
-            <strong>Paper · Code · Supplementary · BibTeX</strong>
-            <p>Public release pending</p>
+            <strong><a href={projectLinks.paper} target="_blank" rel="noopener noreferrer">Paper</a> · <a href={projectLinks.code} target="_blank" rel="noopener noreferrer">Code</a></strong>
           </div>
         </Reveal>
       </footer>
