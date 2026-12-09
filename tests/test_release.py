@@ -6,7 +6,7 @@ import unittest
 from unittest.mock import patch
 
 from h3_release.assets import read_assets
-from h3_release.cli import describe, make_parser, start
+from h3_release.cli import describe, make_parser, prepare_text, start
 from h3_release.profiles import GEOMETRIES, LTX_SIGMAS, PROFILES, SUPPORTED_DEVICE_COUNTS, validate_route
 
 
@@ -97,6 +97,36 @@ class RecipeTests(unittest.TestCase):
             manifest.write_text(json.dumps({"schema": 1, "paths": {"third_fm": "weights/fm4000.pt"}}))
             paths, _ = read_assets(manifest)
         self.assertEqual(paths["third_fm"], (manifest.parent / "weights/fm4000.pt").resolve())
+
+    def test_prepare_only_ltx_without_h3_model_or_prompt(self):
+        with tempfile.TemporaryDirectory() as tmp, patch("h3_release.ltx_text.prepare_ltx_text") as ltx:
+            root = Path(tmp).resolve()
+            paths = {"ltx_gemma": "gemma.safetensors", "ltx_transformer": "ltx.safetensors"}
+            for path in paths.values():
+                (root / path).touch()
+            manifest = root / "assets.json"
+            manifest.write_text(json.dumps({"schema": 1, "paths": paths}))
+            output = root / "cached"
+            args = make_parser().parse_args(["prepare-text", "--component", "ltx", "--text-device", "cuda:0",
+                                             "--assets", str(manifest), "--output", str(output)])
+            with patch("builtins.print"):
+                prepare_text(args)
+            ltx.assert_called_once_with({name: root / file for name, file in paths.items()}, None,
+                                        output / "ltx_text.pt", "cuda:0")
+            with self.assertRaises(FileExistsError):
+                prepare_text(args)
+
+    def test_prepare_h3_requires_prompt_before_creating_output(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            manifest = root / "assets.json"
+            manifest.write_text(json.dumps({"schema": 1, "paths": {}}))
+            output = root / "cached"
+            args = make_parser().parse_args(["prepare-text", "--component", "h3",
+                                             "--assets", str(manifest), "--output", str(output)])
+            with self.assertRaisesRegex(ValueError, "nonempty text prompt"):
+                prepare_text(args)
+            self.assertFalse(output.exists())
 
 
 class TensorTests(unittest.TestCase):

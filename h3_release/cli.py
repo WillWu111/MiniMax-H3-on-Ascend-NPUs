@@ -1,6 +1,7 @@
 """Command line for a local, single-node coarse-to-fine request."""
 
 import argparse
+from importlib import import_module
 import json
 import os
 from pathlib import Path
@@ -33,6 +34,21 @@ def _asset_args(parser):
     parser.add_argument("--ltx-text-cache", type=Path, help="Optional post-connector fixed-prompt AV cache")
 
 
+def _prompt_args(parser, *, required):
+    text = parser.add_mutually_exclusive_group(required=required)
+    text.add_argument("--prompt")
+    text.add_argument("--prompt-file", type=Path)
+
+
+def _read_prompt(args):
+    prompt = args.prompt
+    if args.prompt_file is not None:
+        prompt = args.prompt_file.read_text(encoding="utf-8").rstrip("\n")
+    if prompt is None or not prompt.strip():
+        raise ValueError("Provide a nonempty text prompt with --prompt or --prompt-file")
+    return prompt
+
+
 def make_parser():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -44,12 +60,17 @@ def make_parser():
     run = commands.add_parser("run", help="Generate one prompt to MP4")
     _route_args(run)
     _asset_args(run)
-    text = run.add_mutually_exclusive_group(required=True)
-    text.add_argument("--prompt")
-    text.add_argument("--prompt-file", type=Path)
+    _prompt_args(run, required=True)
     run.add_argument("--text-device", default="cpu", help="Device for Qwen and Gemma text conditioning")
     run.add_argument("--output", type=Path, required=True, help="New output directory")
     run.add_argument("--seed", type=int, default=42)
+    prepare = commands.add_parser("prepare-text", help="Encode reusable H3 and/or LTX text caches")
+    prepare.add_argument("--assets", type=Path, required=True, help="JSON file mapping asset names to local paths")
+    prepare.add_argument("--component", choices=("both", "h3", "ltx"), default="both",
+                         help="LTX uses a fixed prompt and its cache can be reused across requests")
+    _prompt_args(prepare, required=False)
+    prepare.add_argument("--text-device", default="cpu", help="Text encoder device, e.g. cpu, cuda:0, or npu:0")
+    prepare.add_argument("--output", type=Path, required=True, help="New directory for text cache files")
     worker = commands.add_parser("worker", help=argparse.SUPPRESS)
     worker.add_argument("phase", choices=("text", "h3", "audio", "ltx"))
     worker.add_argument("request", type=Path)
@@ -83,6 +104,13 @@ def inspect_assets(args, profile):
     for name in ("ffmpeg", "ffprobe"):
         if shutil.which(name) is None:
             errors.append(f"{name}: not found on PATH")
+    try:
+        import_module("OpenImageIO")
+    except (ImportError, OSError) as error:
+        errors.append(
+            f"OpenImageIO: {error}. Install it in this worker's Python environment with "
+            "python -m pip install --no-deps --only-binary=:all: OpenImageIO==3.1.9.0"
+        )
     if args.backend == "npu":
         for name in ("vsa_v3", "sol_r5"):
             if name in paths and (name != "vsa_v3" or profile.name == "half"):
@@ -99,9 +127,7 @@ def start(args, profile, geometry):
     _, hashes, errors = inspect_assets(args, profile)
     if errors:
         raise ValueError("Asset check failed\n" + "\n".join(errors))
-    prompt = args.prompt if args.prompt is not None else args.prompt_file.read_text(encoding="utf-8").rstrip("\n")
-    if not prompt.strip():
-        raise ValueError("Provide a nonempty text prompt")
+    prompt = _read_prompt(args)
     if not 0 <= args.seed < 2**63:
         raise ValueError("Seed must be in [0, 2**63)")
     output = args.output.resolve()
@@ -124,6 +150,39 @@ def start(args, profile, geometry):
             launcher += ["-m", "torch.distributed.run", "--standalone", f"--nproc-per-node={args.devices}"]
         subprocess.run([*launcher, "-m", "h3_release", "worker", phase, str(request)], check=True, env=env)
     print(output / "video.mp4")
+
+
+def prepare_text(args):
+    assets, _ = read_assets(args.assets)
+    encode_h3 = args.component != "ltx"
+    encode_ltx = args.component != "h3"
+    if encode_h3:
+        prompt = _read_prompt(args)
+        h3_model = assets.get("h3_text_model")
+        if h3_model is None or not h3_model.is_dir():
+            raise ValueError("h3_text_model must point to a local directory")
+    elif args.prompt is not None or args.prompt_file is not None:
+        raise ValueError("--component ltx always uses the fixed prompt. Omit --prompt and --prompt-file.")
+    if encode_ltx:
+        for name in ("ltx_gemma", "ltx_transformer"):
+            path = assets.get(name)
+            if path is None or not path.is_file():
+                raise ValueError(f"{name} must point to a local file")
+
+    output = args.output.resolve()
+    output.mkdir(parents=True, exist_ok=False)
+    if encode_h3:
+        from .conditioning import prepare_h3_text
+
+        path = output / "h3_text.pt"
+        prepare_h3_text(prompt, assets, None, path, args.text_device)
+        print(path)
+    if encode_ltx:
+        from .ltx_text import prepare_ltx_text
+
+        path = output / "ltx_text.pt"
+        prepare_ltx_text(assets, None, path, args.text_device)
+        print(path)
 
 
 def work(request, phase):
@@ -168,6 +227,9 @@ def main(argv=None):
     try:
         if args.command == "worker":
             work(args.request, args.phase)
+            return 0
+        if args.command == "prepare-text":
+            prepare_text(args)
             return 0
         profile, geometry = validate_route(args.profile, args.backend, args.devices, args.frames)
         if args.command == "profile":

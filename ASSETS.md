@@ -4,9 +4,9 @@ This code reads external weights from the local asset manifest. The project stud
 
 | Asset | Required by | Identity |
 | --- | --- | --- |
-| `third_fm` | `third` | FM4000 rank-64 base adapter. Retained projections are merged before loading the G200 student. SHA256 `ef40c3917a1313be85f30993324710d5c78fb14480dc2fce9061d80af259a5a4` |
+| `third_fm` | `third` | Rank-64 FM base adapter, staged as `fm.pt`. Retained projections are merged before loading the G200 student. SHA256 `ef40c3917a1313be85f30993324710d5c78fb14480dc2fce9061d80af259a5a4` |
 | `third_student` | `third` | 40-block 2-step pDMD+GAN G200, 252 rank-128 A/B pairs. SHA256 `95c95a204a9c0984eb688df05b21ca92bfe3ff4f3cef91c847157c1c8693987e` |
-| `fasth3` | `half` | Official 4-step VSA adapter, with the trained FP32 gates. SHA256 `42dc502a2078f166c396a1fa75f29728d1844363652d345d5ef3e2b444ed6470` |
+| `fasth3` | `half` | Official 4-step VSA adapter, staged as `fasth3.safetensors`, with the trained gates. SHA256 `42dc502a2078f166c396a1fa75f29728d1844363652d345d5ef3e2b444ed6470` |
 | `half_student` | `half` | FM6437 + FastH3 frozen-gate pDMD+GAN G50, 208 rank-64 A/B pairs. SHA256 `5746d163490c249551f81cd4b586616414587a20ed6928069209e1e752e5a147` |
 | `h3_transformer`, `h3_audio_vae`, `h3_text_model` | Both | MiniMax-H3 Diffusers transformer, normalized audio VAE, and Qwen3VL processor/text encoder. The H3 text model may be supplied by an exact prompt-bound text cache. |
 | `h3_upscaler`, `h3_upscaler_python`, `mapper`, `sana_runtime` | Both | Sol-H3 frozen latent bridge. `sana_runtime` names the directory containing the `runtime` package. |

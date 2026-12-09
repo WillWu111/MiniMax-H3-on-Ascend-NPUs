@@ -17,11 +17,32 @@ Both profiles output 1344×768 at 24 fps. The first LTX forward predicts a clean
 
 ## Install and configure
 
-1. Prepare a Python 3.11+ worker environment with FFmpeg and FFprobe on `PATH`. Install the MiniMax-H3-enabled Diffusers and Transformers sources from the H3 model release and the LTX 2.5 sources that expose `ltx_core`, `ltx_pipelines`, and `ltx_trainer`. Use the Sana `Sol-H3-Spark` runtime for the frozen Mapper and upscaler. [MiniMax-H3](https://huggingface.co/MiniMaxAI/MiniMax-H3) · [LTX-2](https://github.com/Lightricks/LTX-2) · [Sana and Sol](https://github.com/NVlabs/Sana)
-2. For Ascend 910B3, use the project VSA v3 and SOL R5 packages built against the target Torch and CANN ABI. The reference kernel environment is CANN 9.0.1, PyTorch 2.10.0, and torch-npu 2.10.0.post2. For CUDA, install the compatible FastVideo VSA code and kernel and CUDA Triton SOL. Multi-GPU operation also requires vLLM-Omni and the LTX multi-GPU kernel package. [FastVideo](https://github.com/hao-ai-lab/FastVideo) · [vLLM-Omni FastVideo VSA recipe](https://docs.vllm.ai/projects/vllm-omni/en/latest/user_guide/diffusion/attention_backends/fastvideo_vsa/)
-3. Install this package with `python -m pip install -e .`. Copy [assets.example.json](assets.example.json) to `assets.local.json` and fill in the local model and kernel paths. Paths are relative to the manifest unless absolute. The checkpoint SHA256 pins in the CLI distinguish the two student exports. [Asset identities and notices](ASSETS.md)
+1. Prepare a Python 3.11+ worker environment with FFmpeg and FFprobe on `PATH`. Install the MiniMax-H3-enabled Diffusers and Transformers sources from the H3 model release and the LTX 2.5 sources that expose `ltx_core`, `ltx_pipelines`, and `ltx_trainer`. Use the Sana `Sol-H3-Spark` runtime for the frozen Mapper and upscaler. On Ascend, use an NPU-compatible Sana bridge and the matching Ascend SOL runtime. [MiniMax-H3](https://huggingface.co/MiniMaxAI/MiniMax-H3) · [LTX-2](https://github.com/Lightricks/LTX-2) · [Sana and Sol](https://github.com/NVlabs/Sana)
+2. For Ascend 910B3, build [VSA v3 and SOL R5](kernels/) against the target Torch and CANN ABI. The reference kernel environment is CANN 9.0.1, PyTorch 2.10.0, and torch-npu 2.10.0.post2. For CUDA, install the compatible FastVideo VSA code and kernel and CUDA Triton SOL. Multi-GPU operation also requires vLLM-Omni and the LTX multi-GPU kernel package. [FastVideo](https://github.com/hao-ai-lab/FastVideo) · [vLLM-Omni FastVideo VSA recipe](https://docs.vllm.ai/projects/vllm-omni/en/latest/user_guide/diffusion/attention_backends/fastvideo_vsa/)
+3. Install this package with `python -m pip install -e .`. Copy [assets.example.json](assets.example.json) to `assets.local.json` and fill in the local model and kernel paths. Paths are relative to the manifest unless absolute. The checkpoint SHA256 pins in the CLI distinguish the two student exports. The example expects the weight bundle under `weights/` and the runtime paths at their separate locations. [Asset identities and notices](ASSETS.md)
 
-The launcher can encode both text contexts locally. Use `--h3-text-cache` for a prompt-bound Qwen cache and `--ltx-text-cache` for a post-connector AV cache of the fixed SOL quality prompt. Reusing the fixed LTX context avoids reloading Gemma for each request. By default text encoding is on CPU. Use `--text-device cuda:0` or `--text-device npu:0` when that device has enough memory for the encoder.
+Install the tested OpenImageIO wheel in the active inference environment if the import fails. LTX imports it during startup even when both text caches are supplied.
+
+```bash
+python -c 'import OpenImageIO' || \
+  python -m pip install --no-deps --only-binary=:all: OpenImageIO==3.1.9.0
+```
+
+The tested Ascend environment uses Python 3.12 on Linux aarch64. The targeted wheel install preserves the environment's NumPy version. When offline, install a matching local wheel with the same `--no-deps` option.
+
+## Text caches
+
+Prepare the fixed LTX video and audio context once on an accelerator. The file can be reused across prompts and copied to another inference device using the same LTX weights.
+
+```bash
+ASCEND_RT_VISIBLE_DEVICES=0 python -m h3_release prepare-text \
+  --assets assets.local.json --component ltx --text-device npu:0 \
+  --output caches/ltx
+```
+
+For CUDA, use `CUDA_VISIBLE_DEVICES=0` and `--text-device cuda:0`. Check that the chosen device has memory for the encoder. Pass `--ltx-text-cache caches/ltx/ltx_text.pt` to both `doctor` and `run`, or set `paths.ltx_text_cache` in the asset manifest.
+
+To cache Qwen for a specific prompt, use `prepare-text --component h3 --text-device cpu --assets assets.local.json --prompt-file prompt.txt --output caches/h3`. Pass the same `--prompt-file` and `--h3-text-cache caches/h3/h3_text.pt` to `run`. The cache is bound to the exact prompt. You can also encode during `run` with `--text-device`; it defaults to CPU.
 
 ## Run
 

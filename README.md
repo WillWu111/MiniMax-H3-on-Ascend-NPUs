@@ -103,31 +103,38 @@ Use Python 3.11+, FFmpeg, and FFprobe. Install the MiniMax-H3-enabled Diffusers 
 
 ```bash
 python -m pip install -e .
+python -c 'import OpenImageIO' || \
+  python -m pip install --no-deps --only-binary=:all: OpenImageIO==3.1.9.0
 cp assets.example.json assets.local.json
 ```
 
-Fill in the model and kernel paths in `assets.local.json`, then check the assets and run a prompt.
+Run these commands in the inference environment. The OpenImageIO wheel supplies the LTX media import while preserving the installed NumPy version. Put the weight bundle under `weights/` and set the runtime paths in `assets.local.json`. You can also point its weight paths at an existing download. `doctor` checks the media dependency and asset paths before a run.
 
 ```bash
-python -m h3_release doctor --profile half --backend npu --assets assets.local.json
+ASCEND_RT_VISIBLE_DEVICES=0 python -m h3_release prepare-text \
+  --assets assets.local.json --component ltx --text-device npu:0 --output caches/ltx
+
+python -m h3_release doctor --profile half --backend npu --assets assets.local.json \
+  --ltx-text-cache caches/ltx/ltx_text.pt
 
 ASCEND_RT_VISIBLE_DEVICES=0 python -m h3_release run \
   --profile half --backend npu --devices 1 --frames 124 --assets assets.local.json \
+  --ltx-text-cache caches/ltx/ltx_text.pt \
   --prompt "A red kite drifts above a grassy hillside." --output runs/half-npu
 ```
 
-For GPU, use `--backend cuda` and `CUDA_VISIBLE_DEVICES`. Set `H3_FASTVIDEO_ROOT` to your FastVideo checkout for half-resolution GPU inference. For multi-card half-resolution runs, set `--devices 2`, `4`, or `8` and select the matching visible devices. On Ascend half-resolution runs, `--quantize` and `--precompute-adaln` are enabled by default with multiple cards. Disable them independently with `--no-quantize` or `--no-precompute-adaln`.
+The fixed LTX text cache is generated locally and can be reused for different video prompts. Qwen encodes each video prompt separately. For GPU, use `--backend cuda`, `CUDA_VISIBLE_DEVICES`, and `--text-device cuda:0` when preparing the cache. Set `H3_FASTVIDEO_ROOT` to your FastVideo checkout for half-resolution GPU inference. For multi-card half-resolution runs, set `--devices 2`, `4`, or `8` and select the matching visible devices. On Ascend half-resolution runs, `--quantize` and `--precompute-adaln` are enabled by default with multiple cards. Disable them independently with `--no-quantize` or `--no-precompute-adaln`.
 
 ### Weights and kernels
 
-Download the released [Ascend-H3 weights on Hugging Face](https://huggingface.co/aaaaxiaoxu/Ascend-H3).
+The [Ascend-H3 weights on Hugging Face](https://huggingface.co/aaaaxiaoxu/Ascend-H3) provide the two student adapters, the Mapper, and the H3 upsampler. Supply the additional model and runtime assets below.
 
 | Component | Required assets |
 | --- | --- |
 | **Shared** | MiniMax-H3 transformer and audio VAE, H3 upsampler and H3-to-LTX Mapper, LTX 2.5 22B Dev, distilled LoRA, and LTX audio/video VAEs |
-| **1/3** | FM4000 adapter (`third_fm`) and two-step student (`third_student`) |
-| **1/2** | FastH3 four-step VSA adapter (`fasth3`) and four-step student (`half_student`) |
-| **Ascend** | SOL R5 for refinement and VSA v3 for half-resolution H3 |
+| **1/3** | FM base adapter (`third_fm`, `fm.pt`) and two-step student (`third_student`) |
+| **1/2** | FastH3 four-step VSA adapter (`fasth3`, `fasth3.safetensors`) and four-step student (`half_student`) |
+| **Ascend** | SOL R5 for refinement and VSA v3 for half-resolution H3. [Source and build instructions](kernels/) |
 | **CUDA** | SOL Triton for refinement and FastVideo VSA for half-resolution H3. Multi-card runs also use vLLM-Omni and LTX multi-GPU kernels. |
 
 Configure local paths under `paths` in the manifest. For text conditioning, supply the H3 text encoder and LTX Gemma assets or provide `--h3-text-cache` and `--ltx-text-cache`. The Ascend reference runtime uses CANN 9.0.1, PyTorch 2.10.0, and torch-npu 2.10.0.post2.
