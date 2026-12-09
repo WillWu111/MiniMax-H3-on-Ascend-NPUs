@@ -34,6 +34,7 @@
   <a href="https://willwu111.github.io/MiniMax-H3-on-Ascend-NPUs/"><img src="https://img.shields.io/badge/Project%20Page-2563eb" alt="Project Page"></a>
   <a href="https://arxiv.org/pdf/2612.09934"><img src="https://img.shields.io/badge/arXiv-2612.09934-b31b1b?logo=arxiv&amp;logoColor=white" alt="arXiv paper 2612.09934"></a>
   <a href="https://huggingface.co/aaaaxiaoxu/Ascend-H3"><img src="https://img.shields.io/badge/Hugging%20Face-Weights-ffd21e?logo=huggingface" alt="Ascend-H3 weights on Hugging Face"></a>
+  <a href="https://www.modelscope.cn/models/aaaaxiaoxu/Ascend-H3"><img src="https://img.shields.io/badge/ModelScope-Weights-624aff" alt="Ascend-H3 weights on ModelScope"></a>
   <a href="https://github.com/WillWu111/MiniMax-H3-on-Ascend-NPUs/stargazers"><img src="https://img.shields.io/github/stars/WillWu111/MiniMax-H3-on-Ascend-NPUs?style=flat&amp;logo=github&amp;label=Stars" alt="GitHub stars"></a>
 </p>
 
