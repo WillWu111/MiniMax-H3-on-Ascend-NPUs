@@ -33,6 +33,7 @@
 <p align="center">
   <a href="https://willwu111.github.io/MiniMax-H3-on-Ascend-NPUs/"><img src="https://img.shields.io/badge/Project%20Page-2563eb" alt="Project Page"></a>
   <a href="https://arxiv.org/pdf/2612.09934"><img src="https://img.shields.io/badge/arXiv-2612.09934-b31b1b?logo=arxiv&amp;logoColor=white" alt="arXiv paper 2612.09934"></a>
+  <a href="https://huggingface.co/aaaaxiaoxu/Ascend-H3"><img src="https://img.shields.io/badge/Hugging%20Face-Weights-ffd21e?logo=huggingface" alt="Ascend-H3 weights on Hugging Face"></a>
   <a href="https://github.com/WillWu111/MiniMax-H3-on-Ascend-NPUs/stargazers"><img src="https://img.shields.io/github/stars/WillWu111/MiniMax-H3-on-Ascend-NPUs?style=flat&amp;logo=github&amp;label=Stars" alt="GitHub stars"></a>
 </p>
 
@@ -117,6 +118,8 @@ ASCEND_RT_VISIBLE_DEVICES=0 python -m h3_release run \
 For GPU, use `--backend cuda` and `CUDA_VISIBLE_DEVICES`. Set `H3_FASTVIDEO_ROOT` to your FastVideo checkout for half-resolution GPU inference. For multi-card half-resolution runs, set `--devices 2`, `4`, or `8` and select the matching visible devices. On Ascend half-resolution runs, `--quantize` and `--precompute-adaln` are enabled by default with multiple cards. Disable them independently with `--no-quantize` or `--no-precompute-adaln`.
 
 ### Weights and kernels
+
+Download the released [Ascend-H3 weights on Hugging Face](https://huggingface.co/aaaaxiaoxu/Ascend-H3).
 
 | Component | Required assets |
 | --- | --- |
