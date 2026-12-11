@@ -38,7 +38,7 @@
   <a href="https://github.com/WillWu111/MiniMax-H3-on-Ascend-NPUs/stargazers"><img src="https://img.shields.io/github/stars/WillWu111/MiniMax-H3-on-Ascend-NPUs?style=flat&amp;logo=github&amp;label=Stars" alt="GitHub stars"></a>
 </p>
 
-[Watch the Ascend-H3 video (MP4)](https://huggingface.co/aaaaxiaoxu/Ascend-H3/resolve/main/assets/teaser-mosaic.mp4)
+https://github.com/user-attachments/assets/81761903-e8d5-4ec2-8d0f-eb1612e9be1c
 
 ## Introduction
 
