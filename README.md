@@ -139,6 +139,10 @@ The [Ascend-H3 weights on Hugging Face](https://huggingface.co/aaaaxiaoxu/Ascend
 | **Ascend** | SOL R5 for refinement and VSA v3 for half-resolution H3. [Source and build instructions](kernels/) |
 | **CUDA** | SOL Triton for refinement and FastVideo VSA for half-resolution H3. Multi-card runs also use vLLM-Omni and LTX multi-GPU kernels. |
 
+
+> [!TIP]
+> **Merge the LoRA offline for repeated FastH3 inference.** If you already have FastH3 weights and plan to reuse the same LoRA, merge it into the checkpoint once before inference. Load the merged checkpoint with a compatible runtime. This shortens startup by avoiding a fresh merge on each launch. The reference `h3_release` CLI uses the separate assets listed above to assemble FastH3 at startup.
+
 Configure local paths under `paths` in the manifest. For text conditioning, supply the H3 text encoder and LTX Gemma assets or provide `--h3-text-cache` and `--ltx-text-cache`. The Ascend reference runtime uses CANN 9.0.1, PyTorch 2.10.0, and torch-npu 2.10.0.post2.
 
 ## Citation 📚
