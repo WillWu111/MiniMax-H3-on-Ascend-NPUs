@@ -1,13 +1,14 @@
 """H3 NPU residency, native INT8 matmuls, and fixed-schedule AdaLN."""
 
-from dataclasses import dataclass, field
+from contextlib import nullcontext
+from dataclasses import dataclass
 
 import torch
 from torch import nn
 import torch.nn.functional as F
-from torch.func import functional_call
 from torch.utils._pytree import tree_map
 
+from ..adaln import AdaLNCache
 from ..profiles import SUPPORTED_DEVICE_COUNTS
 
 
@@ -79,62 +80,6 @@ def _quantize(model, device, npu):
     return len(candidates), sum(replacement is _StudentW8A8Linear for _, replacement in candidates)
 
 
-class _CachedProjection(nn.Module):
-    def __init__(self, outputs, clock, *, dtype_hint=None):
-        super().__init__()
-        self.outputs = outputs
-        self.clock = clock
-        self.hits = 0
-        if dtype_hint is not None:
-            self.register_buffer("_dtype_hint", torch.empty(0, dtype=dtype_hint), persistent=False)
-
-    def forward(self, _embedding):
-        index = self.clock[0]
-        if index is None:
-            raise RuntimeError("Select the AdaLN timestep with H3Placement.begin_step before forwarding")
-        self.hits += 1
-        return self.outputs[index]
-
-
-def _cpu_timestep(inputs):
-    value = inputs["timestep"]
-    if value.ndim != 1 or value.dtype != torch.float32:
-        raise ValueError("H3 AdaLN needs the ordered FP32 packed timestep rows")
-    return value.detach().cpu()
-
-
-def _run_on_device(module, device, args_by_step):
-    values = {**dict(module.named_parameters()), **dict(module.named_buffers())}
-    values = {name: value.detach().to(device) for name, value in values.items()}
-    return tuple(functional_call(module, values, (args,)) for args in args_by_step)
-
-
-def _cache_adaln(model, device, timesteps, clock, *, rounded_block_inputs):
-    if next(model.time_embedder.parameters()).dtype != torch.float32:
-        raise ValueError("H3 AdaLN precompute expects the original FP32 time embedder")
-    projected = _run_on_device(model.time_proj, device, [time.to(device) for time in timesteps])
-    embeddings = _run_on_device(model.time_embedder, device, [value.float() for value in projected])
-    # The distributed block boundary rounds the timestep argument to BF16.
-    # Single-rank inference keeps the native FP32 timestep argument.
-    block_embeddings = (
-        tuple(embedding.to(torch.bfloat16).float() for embedding in embeddings)
-        if rounded_block_inputs else embeddings
-    )
-    projections = []
-    for block in model.transformer_blocks:
-        original = block.adaln_proj
-        if original.linear.weight.dtype != torch.bfloat16:
-            raise ValueError("H3 block AdaLN projection requires the original BF16 weights")
-        outputs = _run_on_device(original, device, block_embeddings)
-        block.adaln_proj = _CachedProjection(outputs, clock)
-        projections.append(block.adaln_proj)
-    final = model.norm_out.linear
-    dtype = final.weight.dtype
-    outputs = _run_on_device(final, device, [F.silu(embedding).to(dtype) for embedding in embeddings])
-    model.norm_out.linear = _CachedProjection(outputs, clock, dtype_hint=dtype)
-    return (*projections, model.norm_out.linear)
-
-
 def _cast_block_inputs(block):
     forward = block.forward
 
@@ -182,17 +127,12 @@ def _install_block_offload(model, device):
 class H3Placement:
     model: nn.Module
     device: torch.device
-    world_size: int
-    timesteps: tuple
-    projections: tuple
-    clock: list
+    steps: int
+    adaln: AdaLNCache | None
     quantized_linears: int
     quantized_student_bases: int
     resident: bool
     completed_steps: int = 0
-    _cache_hits: tuple = field(default=(), init=False)
-    _vsa_counts: tuple = field(default=(), init=False)
-    _active_attention: object = field(default=None, init=False)
 
     def synchronize(self):
         """Wait for all work submitted on this rank's device."""
@@ -203,48 +143,26 @@ class H3Placement:
         return {
             "placement": f"resident_{precision}" if self.resident else f"{precision}_block_offload",
             "quantize": bool(self.quantized_linears),
-            "precompute_adaln": bool(self.projections),
+            "precompute_adaln": self.adaln is not None,
             "w8a8_projections": self.quantized_linears,
             "w8a8_bases_with_live_student": self.quantized_student_bases,
-            "adaln_cached_projections": len(self.projections),
+            "adaln_cached_projections": self.adaln.projection_count if self.adaln is not None else 0,
             "steps_completed": self.completed_steps,
         }
-
-    def begin_step(self, index, inputs):
-        if self.clock[0] is not None:
-            raise RuntimeError("Finish the active H3 step before starting another")
-        if not 0 <= index < len(self.timesteps):
-            raise ValueError(f"H3 timestep index is outside the prepared schedule: {index}")
-        if self.projections and not torch.equal(_cpu_timestep(inputs), self.timesteps[index]):
-            raise ValueError(f"Packed timestep values differ from the AdaLN cache at step {index + 1}")
-        self._active_attention = getattr(self.model, "_h3_release_vsa", None)
-        if self._active_attention is not None:
-            self._vsa_counts = self._active_attention.snapshot()
-        self._cache_hits = tuple(projection.hits for projection in self.projections)
-        self.clock[0] = index
-
-    def end_step(self, success=True):
-        if self.clock[0] is None:
-            raise RuntimeError("No H3 step is active")
-        self.clock[0] = None
-        if success:
-            new_hits = tuple(projection.hits for projection in self.projections)
-            if new_hits != tuple(count + 1 for count in self._cache_hits):
-                raise RuntimeError("Each frozen H3 AdaLN projection must be used exactly once")
-            if self._active_attention is not None:
-                self._active_attention.verify_forward(self._vsa_counts)
-            self.completed_steps += 1
 
     @torch.no_grad()
     def forward_step(self, index, inputs):
         """Run one model forward with the prepared precision and placement."""
-        self.begin_step(index, inputs)
-        try:
+        if not 0 <= index < self.steps:
+            raise ValueError(f"H3 timestep index is outside the prepared schedule: {index}")
+        attention = getattr(self.model, "_h3_release_vsa", None)
+        counts = attention.snapshot() if attention is not None else None
+        cached_step = self.adaln.step(index, inputs["timestep"]) if self.adaln is not None else nullcontext()
+        with cached_step:
             output = self.model(**inputs)
-        except BaseException:
-            self.end_step(success=False)
-            raise
-        self.end_step()
+        if attention is not None:
+            attention.verify_forward(counts)
+        self.completed_steps += 1
         return output
 
 
@@ -258,7 +176,7 @@ def prepare_h3(model, device, step_inputs, world_size, *, quantize=None, precomp
         raise ValueError("H3 NPU placement supports 1, 2, 4 or 8 NPU ranks")
     distributed = world_size > 1
     quantize = distributed if quantize is None else quantize
-    precompute_adaln = distributed if precompute_adaln is None else precompute_adaln
+    precompute_adaln = True if precompute_adaln is None else precompute_adaln
     if device.index is None:
         device = torch.device("npu", torch.npu.current_device())
     if getattr(model, "_h3_release_placement", None) is not None:
@@ -271,14 +189,13 @@ def prepare_h3(model, device, step_inputs, world_size, *, quantize=None, precomp
     if distributed and (len(blocks) != 50 or len(model.token_refiner.refiner_blocks) != 2):
         raise ValueError("Distributed H3 expects the 50-block model with two refiners")
 
-    timesteps = tuple(_cpu_timestep(inputs).clone() for inputs in step_inputs)
+    timesteps = tuple(inputs["timestep"] for inputs in step_inputs)
     steps = 2 if len(blocks) == 40 else 4
     if len(timesteps) != steps:
         raise ValueError(f"Prepare H3 for all {steps} Stage 1 sampler timestep inputs")
 
     model.eval().requires_grad_(False)
-    clock = [None]
-    projections = ()
+    adaln = None
     quantized_linears = 0
     quantized_student_bases = 0
     if distributed:
@@ -287,7 +204,7 @@ def prepare_h3(model, device, step_inputs, world_size, *, quantize=None, precomp
     if quantize:
         quantized_linears, quantized_student_bases = _quantize(model, device, torch_npu)
     if precompute_adaln:
-        projections = _cache_adaln(model, device, timesteps, clock, rounded_block_inputs=distributed)
+        adaln = AdaLNCache(model, device, timesteps, rounded_block_inputs=distributed)
     # Replicated BF16 weights need more HBM per rank. Stream the blocks
     # when W8A8 residency is disabled, independently of sequence sharding.
     resident = distributed and quantize
@@ -297,8 +214,7 @@ def prepare_h3(model, device, step_inputs, world_size, *, quantize=None, precomp
             raise RuntimeError("The W8A8 H3 model must be resident on each rank's device")
     else:
         _install_block_offload(model, device)
-    state = H3Placement(model, device, world_size, timesteps, projections, clock,
-                        quantized_linears, quantized_student_bases, resident)
+    state = H3Placement(model, device, steps, adaln, quantized_linears, quantized_student_bases, resident)
     state.synchronize()
     model._h3_release_placement = state
     return state

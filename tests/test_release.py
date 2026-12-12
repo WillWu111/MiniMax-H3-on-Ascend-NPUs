@@ -20,6 +20,7 @@ class RecipeTests(unittest.TestCase):
             self.assertEqual(result["h3"]["blocks"], 40)
             self.assertEqual(result["h3"]["checkpoint_student_updates"], 200)
             self.assertEqual(result["h3"]["resolution"], [448, 256])
+            self.assertEqual(result["h3"]["optimizations"], {"quantize": False, "precompute_adaln": True})
             self.assertEqual(profile.video_sigmas, (1.0, 0.8, 0.0))
             self.assertEqual(profile.audio_sigmas, (1.0, 6 / 7, 0.0))
             self.assertEqual(geometry.video_shape(profile), (1, 24, 37, 16, 28))
@@ -42,7 +43,7 @@ class RecipeTests(unittest.TestCase):
                         self.assertEqual(result["ltx"]["audio_sigma"], 0.0)
                         active = backend == "npu" and count > 1
                         self.assertEqual(result["h3"]["optimizations"],
-                                         {"quantize": active, "precompute_adaln": active})
+                                         {"quantize": active, "precompute_adaln": True})
 
     def test_reject_third_multi_device_or_long_route(self):
         for backend in ("cuda", "npu"):
@@ -52,24 +53,34 @@ class RecipeTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 validate_route("third", backend, 1, 345)
 
-    def test_ascend_optimization_flags_are_independent(self):
+    def test_optimization_flags_are_independent_on_every_supported_route(self):
         parser = make_parser()
-        for count in (1, 2, 4, 8):
-            profile, geometry = validate_route("half", "npu", count, 124)
-            for quant in (False, True):
-                for ada in (False, True):
-                    options = ["--quantize" if quant else "--no-quantize",
-                               "--precompute-adaln" if ada else "--no-precompute-adaln"]
-                    args = parser.parse_args(["profile", "--profile", "half", "--backend", "npu",
-                                              "--devices", str(count), *options])
-                    actual = describe(profile, geometry, "npu", count, quantize=args.quantize,
-                                      precompute_adaln=args.precompute_adaln)
-                    self.assertEqual(actual["h3"]["optimizations"], {"quantize": quant, "precompute_adaln": ada})
-        for name, backend, count in (("third", "npu", 1), ("half", "cuda", 4)):
-            profile, geometry = validate_route(name, backend, count, 124)
-            for key in ("quantize", "precompute_adaln"):
-                with self.assertRaisesRegex(ValueError, "requires --profile half --backend npu"):
-                    describe(profile, geometry, backend, count, **{key: True})
+        routes = [("half", backend, count, frames) for backend in ("npu", "cuda")
+                  for count in SUPPORTED_DEVICE_COUNTS for frames in (124, 345)]
+        routes.extend(("third", backend, 1, 124) for backend in ("npu", "cuda"))
+        for name, backend, count, frames in routes:
+            profile, geometry = validate_route(name, backend, count, frames)
+            command = ["profile", "--profile", name, "--backend", backend, "--devices", str(count),
+                       "--frames", str(frames)]
+            supports_quantize = name == "half" and backend == "npu"
+            for ada in (None, False, True):
+                for quant in (None, False, True):
+                    with self.subTest(name=name, backend=backend, count=count, frames=frames, ada=ada, quant=quant):
+                        options = []
+                        if ada is not None:
+                            options.append("--precompute-adaln" if ada else "--no-precompute-adaln")
+                        if quant is not None:
+                            options.append("--quantize" if quant else "--no-quantize")
+                        args = parser.parse_args([*command, *options])
+                        flags = {"quantize": args.quantize, "precompute_adaln": args.precompute_adaln}
+                        if quant and not supports_quantize:
+                            with self.assertRaisesRegex(ValueError, "--quantize requires --profile half --backend npu"):
+                                describe(profile, geometry, backend, count, **flags)
+                            continue
+                        actual = describe(profile, geometry, backend, count, **flags)
+                        expected_quantize = supports_quantize and count > 1 if quant is None else quant
+                        self.assertEqual(actual["h3"]["optimizations"],
+                                         {"quantize": expected_quantize, "precompute_adaln": ada is not False})
 
     def test_launch_pins_optimizations_and_uses_requested_world_size(self):
         with tempfile.TemporaryDirectory() as tmp, patch("h3_release.cli.inspect_assets", return_value=({}, {}, [])), \

@@ -1,8 +1,9 @@
 """Generate native normalized video and audio latents with the frozen H3 student."""
 
+from contextlib import nullcontext
 import time
 
-from .profiles import HALF_RUNGS, HEIGHT, WIDTH
+from .profiles import HALF_RUNGS, HEIGHT, WIDTH, resolve_h3_optimizations
 from .runtime import check_shape, offload_transformer_blocks, save_tensors, synchronize, write_json
 
 
@@ -75,16 +76,19 @@ class PackedRequest:
                 raise ValueError("Expected a contiguous text/audio/video layout")
             start += size
 
-    def inputs(self, video, audio, video_sigma, audio_sigma):
+    def timestep_inputs(self, video_sigma, audio_sigma):
         import torch
 
-        times = torch.full((self.length,), 1.0 - float(video_sigma), dtype=torch.float32, device=video.device)
-        times.index_fill_(0, self.layout["audio_indices"], 1.0 - float(audio_sigma))
-        timestep, indices = torch.unique(times, return_inverse=True)
-        return dict(**self.layout, hidden_states=pack_video(video),
+        audio_indices = self.layout["audio_indices"]
+        times = torch.full((self.length,), 1.0 - float(video_sigma), dtype=torch.float32, device=audio_indices.device)
+        times.index_fill_(0, audio_indices, 1.0 - float(audio_sigma))
+        timestep, timestep_indices = torch.unique(times, return_inverse=True)
+        return dict(timestep=timestep, timestep_indices=timestep_indices)
+
+    def inputs(self, video, audio, timestep_inputs):
+        return dict(**self.layout, **timestep_inputs, hidden_states=pack_video(video),
                     audio_hidden_states=audio.transpose(1, 2).reshape(1, -1, 32),
-                    encoder_hidden_states=self.embedding, timestep=timestep,
-                    timestep_indices=indices, return_dict=False)
+                    encoder_hidden_states=self.embedding, return_dict=False)
 
 
 def generate(profile, geometry, assets, condition_path, output, seed, device, rank, world, *,
@@ -92,42 +96,52 @@ def generate(profile, geometry, assets, condition_path, output, seed, device, ra
     import torch
     import torch.distributed as dist
 
+    from .adaln import AdaLNCache
     from .stage1_weights import load_stage1_transformer
 
+    options = resolve_h3_optimizations(profile, device.type, world, quantize=quantize,
+                                       precompute_adaln=precompute_adaln)
     shape = geometry.video_shape(profile)
     packet = torch.load(condition_path, map_location="cpu", weights_only=True)
     request = PackedRequest(packet, shape, geometry.h3_audio, device)
     video, audio = initial_states(profile, geometry, seed, device)
     video_grid, audio_grid = noise_schedule(profile, device)
-    model, weights_receipt = load_stage1_transformer(profile, assets)
+    step_inputs = tuple(request.timestep_inputs(video_grid[i], audio_grid[i]) for i in range(profile.steps))
+    model, weights_receipt = load_stage1_transformer(profile, assets, quantize=options["quantize"])
     placement = None
+    adaln = None
     if profile.name == "third":
         from .h3_dense import DenseCalls
 
         audit = DenseCalls(model, device, profile.steps)
-        offload_transformer_blocks(model, device)
     elif device.type == "npu":
         from .npu_backend import install_vsa, prepare_h3
 
         audit = install_vsa(model, geometry.input_frames, request.grid, request.prefix, device, world,
                             package_root=assets["vsa_v3"])
-        step_inputs = [request.inputs(video, audio, video_grid[i], audio_grid[i]) for i in range(profile.steps)]
-        placement = prepare_h3(model, device, step_inputs, world, quantize=quantize,
-                               precompute_adaln=precompute_adaln)
-        del step_inputs
+        placement = prepare_h3(model, device, step_inputs, world, **options)
     else:
         from .cuda_backend import install_vsa
 
         audit = install_vsa(model, geometry.input_frames, request.grid, request.prefix, device, world)
+
+    if placement is None:
+        if options["precompute_adaln"]:
+            adaln = AdaLNCache(model, device, (inputs["timestep"] for inputs in step_inputs))
         offload_transformer_blocks(model, device)
 
     timings = []
     with torch.inference_mode():
         for step in range(profile.steps):
-            inputs = request.inputs(video, audio, video_grid[step], audio_grid[step])
+            inputs = request.inputs(video, audio, step_inputs[step])
             synchronize(device)
             start = time.perf_counter()
-            dv, da = placement.forward_step(step, inputs) if placement is not None else model(**inputs)
+            if placement is not None:
+                dv, da = placement.forward_step(step, inputs)
+            else:
+                cached_step = adaln.step(step, inputs["timestep"]) if adaln is not None else nullcontext()
+                with cached_step:
+                    dv, da = model(**inputs)
             video = video + (video_grid[step] - video_grid[step + 1]) * unpack_video(dv.float(), shape)
             da = da.reshape(2, geometry.h3_audio, 32).transpose(1, 2).float()
             audio = audio + (audio_grid[step] - audio_grid[step + 1]) * da
@@ -137,10 +151,16 @@ def generate(profile, geometry, assets, condition_path, output, seed, device, ra
             timings.append(time.perf_counter() - start)
     route = audit.verify() if audit is not None else None
     if rank == 0:
+        evidence = placement.evidence() if placement is not None else {
+            "placement": "bf16_block_offload", "quantize": False, "precompute_adaln": adaln is not None,
+            "w8a8_projections": 0, "w8a8_bases_with_live_student": 0,
+            "adaln_cached_projections": adaln.projection_count if adaln is not None else 0,
+            "steps_completed": len(timings),
+        }
         save_tensors(output / "h3_latents.pt", {"video": video.cpu(), "audio": audio.cpu()})
         write_json(output / "stage1.json", {"steps": profile.steps, "blocks": profile.blocks, "seed": seed,
                    "student_updates": profile.student_updates, "weights": weights_receipt, "route": route,
-                   "placement": None if placement is None else placement.evidence(),
+                   "placement": evidence,
                    "video_sigmas": video_grid.cpu().tolist(), "audio_sigmas": audio_grid.cpu().tolist(),
                    "step_seconds_rank0": timings})
     if world > 1:

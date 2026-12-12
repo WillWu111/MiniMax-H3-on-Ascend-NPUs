@@ -62,14 +62,16 @@ def validate_route(profile, backend, devices, frames):
 
 
 def resolve_h3_optimizations(profile, backend, devices, *, quantize=None, precompute_adaln=None):
-    """Resolve the two independent coarse-stage Ascend options."""
-    supported = profile.name == "half" and backend == "npu"
-    default = supported and devices > 1
+    """Resolve W8A8 placement and the fixed-schedule AdaLN cache independently."""
     settings = {"quantize": quantize, "precompute_adaln": precompute_adaln}
     for name, value in settings.items():
-        option = "--" + name.replace("_", "-")
         if value is not None and type(value) is not bool:
+            option = "--" + name.replace("_", "-")
             raise ValueError(f"{option} must be a boolean")
-        if value and not supported:
-            raise ValueError(f"{option} requires --profile half --backend npu")
-    return {name: default if value is None else value for name, value in settings.items()}
+    supports_quantize = profile.name == "half" and backend == "npu"
+    if quantize and not supports_quantize:
+        raise ValueError("--quantize requires --profile half --backend npu")
+    return {
+        "quantize": supports_quantize and devices > 1 if quantize is None else quantize,
+        "precompute_adaln": True if precompute_adaln is None else precompute_adaln,
+    }

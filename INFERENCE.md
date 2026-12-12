@@ -68,7 +68,6 @@ Four NPUs with the half-resolution G50 recipe. Set `--devices 2` or `--devices 8
 ```bash
 ASCEND_RT_VISIBLE_DEVICES=0,1,2,3 python -m h3_release run \
   --profile half --backend npu --devices 4 --frames 345 --assets assets.local.json \
-  --quantize --precompute-adaln \
   --prompt-file prompts/figure1/08-garden-portrait.txt --seed 42 --output runs/half-npu
 ```
 
@@ -83,16 +82,47 @@ CUDA_VISIBLE_DEVICES=0,1 python -m h3_release run \
 
 The output directory contains `video.mp4`, `request.json`, and per-stage receipts. The CLI runs H3 and LTX in consecutive subprocesses so their device allocations can be released between stages. On shared nodes select granted device IDs before invoking the launcher.
 
-## Ascend coarse-stage options
+## Stage 1 AdaLN and quantization
 
-The two switches are independent and apply to the half-resolution H3 stage on Ascend.
+Stage 1 builds a request-local cache of the timestep-conditioned AdaLN projections before denoising. Each denoising forward uses the cached projections for its scheduled timestep. The cache is enabled by default on all supported `third` and `half` routes on CUDA and Ascend.
 
-| Options | Effect |
+| Options | Scope and effect |
 | --- | --- |
-| `--quantize` / `--no-quantize` | Selects W8A8 base projections with a floating-point student LoRA delta, or BF16 base projections. The BF16 route uses block offloading. |
-| `--precompute-adaln` / `--no-precompute-adaln` | Caches the four denoising steps' AdaLN projections, or computes each projection during the forward pass. |
+| `--precompute-adaln` / `--no-precompute-adaln` | All supported routes. Use the cache or compute the projections in each forward pass. |
+| `--quantize` / `--no-quantize` | Half-resolution Ascend only. Selects W8A8 base projections with a floating-point student LoRA delta, or BF16 base projections with block offloading. W8A8 defaults to enabled on 2, 4, or 8 NPUs. |
 
-Both options default to enabled on 2, 4, and 8 NPUs and disabled on one NPU. The `profile` and `doctor` commands show resolved settings. Generation records them in `request.json` and reports the actual quantized and precomputed projection counts in `stage1.json`.
+The switches are independent. The `profile` and `doctor` commands show the resolved settings. Generation records them in `request.json` and reports the actual quantized and cached projection counts in `stage1.json`.
+
+## Merge FastH3 weights locally
+
+Use the local MiniMax-H3 transformer, FastH3 adapter, and half-resolution student adapter from [your asset manifest](ASSETS.md). The CPU export writes the transformer configuration, safetensors shards, and a merge receipt to a new local directory. The default export folds both adapters into the transformer weights. Allow local disk space for one complete Stage 1 transformer export.
+
+```bash
+python -m h3_release merge-lora --assets assets.local.json --output weights/half-merged
+
+ASCEND_RT_VISIBLE_DEVICES=0 python -m h3_release run \
+  --profile half --backend npu --devices 1 --assets assets.local.json \
+  --half-premerged weights/half-merged \
+  --prompt-file prompts/figure1/08-garden-portrait.txt --output runs/half-merged-npu
+```
+
+To export and run in one command, pass `--merge-lora weights/half-merged` to `run` in place of `--half-premerged`. With BF16, this folds both adapters. With W8A8, it folds FastH3 and loads the floating-point student adapter separately. Subsequent runs reuse a compatible export.
+
+You can set `paths.half_premerged` in `assets.local.json` to point to an existing export. Use `doctor --half-premerged weights/half-merged` with the same route and precision flags to check a specific export before running.
+
+The fully merged export uses BF16. Pass `--no-quantize` for multi-card Ascend inference. To preserve the W8A8 recipe, merge FastH3 alone and keep the floating-point student adapter as a separate local asset.
+
+```bash
+python -m h3_release merge-lora --assets assets.local.json \
+  --output weights/half-fasth3 --keep-student-lora
+
+ASCEND_RT_VISIBLE_DEVICES=0,1 python -m h3_release run \
+  --profile half --backend npu --devices 2 --quantize --assets assets.local.json \
+  --half-premerged weights/half-fasth3 \
+  --prompt-file prompts/figure1/08-garden-portrait.txt --output runs/half-w8a8-npu
+```
+
+The export removes adapter merge work from subsequent startup. Stage 1 still builds its AdaLN cache for each inference request.
 
 ## Parallel routes and validation
 

@@ -25,13 +25,19 @@ def _route_args(parser):
     parser.add_argument("--quantize", action=argparse.BooleanOptionalAction,
                         help="Use W8A8 coarse H3 linears on half-resolution Ascend")
     parser.add_argument("--precompute-adaln", action=argparse.BooleanOptionalAction,
-                        help="Cache coarse H3 AdaLN for the fixed half-resolution Ascend schedule")
+                        help="Precompute coarse H3 AdaLN projections (enabled by default)")
 
 
-def _asset_args(parser):
+def _asset_args(parser, *, merge_before_run=False):
     parser.add_argument("--assets", type=Path, required=True, help="JSON file mapping asset names to local paths")
     parser.add_argument("--h3-text-cache", type=Path, help="Optional prompt-bound Qwen BF16 cache")
     parser.add_argument("--ltx-text-cache", type=Path, help="Optional post-connector fixed-prompt AV cache")
+    checkpoint = parser.add_mutually_exclusive_group()
+    checkpoint.add_argument("--half-premerged", type=Path, metavar="DIR",
+                            help="Load a local premerged half-resolution checkpoint")
+    if merge_before_run:
+        checkpoint.add_argument("--merge-lora", type=Path, metavar="DIR",
+                                help="Prepare a local half checkpoint once and run inference with it")
 
 
 def _prompt_args(parser, *, required):
@@ -59,11 +65,16 @@ def make_parser():
     _asset_args(doctor)
     run = commands.add_parser("run", help="Generate one prompt to MP4")
     _route_args(run)
-    _asset_args(run)
+    _asset_args(run, merge_before_run=True)
     _prompt_args(run, required=True)
     run.add_argument("--text-device", default="cpu", help="Device for Qwen and Gemma text conditioning")
     run.add_argument("--output", type=Path, required=True, help="New output directory")
     run.add_argument("--seed", type=int, default=42)
+    merge = commands.add_parser("merge-lora", help="Export a reusable half-resolution checkpoint on CPU")
+    merge.add_argument("--assets", type=Path, required=True, help="JSON file mapping asset names to local paths")
+    merge.add_argument("--output", type=Path, required=True, help="New local directory for the merged weights")
+    merge.add_argument("--keep-student-lora", action="store_true",
+                       help="Keep the student adapter separate for the reference W8A8 path")
     prepare = commands.add_parser("prepare-text", help="Encode reusable H3 and/or LTX text caches")
     prepare.add_argument("--assets", type=Path, required=True, help="JSON file mapping asset names to local paths")
     prepare.add_argument("--component", choices=("both", "h3", "ltx"), default="both",
@@ -95,8 +106,12 @@ def describe(profile, geometry, backend, devices, *, quantize=None, precompute_a
 
 
 def inspect_assets(args, profile):
+    options = resolve_h3_optimizations(profile, args.backend, getattr(args, "devices", 1),
+                                       quantize=getattr(args, "quantize", None))
     paths, hashes, errors = verify_assets(args.assets, profile, args.backend, text_cache=args.h3_text_cache is not None,
-                                         fine_cache=args.ltx_text_cache is not None)
+                                         fine_cache=args.ltx_text_cache is not None,
+                                         half_premerged=getattr(args, "half_premerged", None),
+                                         quantize=options["quantize"])
     for key in ("h3_text_cache", "ltx_text_cache"):
         path = getattr(args, key)
         if path is not None and not path.is_file():
@@ -121,21 +136,51 @@ def inspect_assets(args, profile):
     return paths, hashes, errors
 
 
+def _checked_assets(args, profile):
+    paths, hashes, errors = inspect_assets(args, profile)
+    if errors:
+        raise ValueError("Asset check failed\n" + "\n".join(errors))
+    return paths, hashes
+
+
+def _merge_before_run(args, profile, output, *, quantize):
+    if profile.name != "half":
+        raise ValueError("--merge-lora requires --profile half")
+    destination = args.merge_lora.expanduser().absolute()
+    resolved = destination.resolve()
+    if resolved == output or output in resolved.parents:
+        raise ValueError("Choose a merge directory outside the inference output directory")
+    if not destination.exists() and not destination.is_symlink():
+        from .stage1_weights import export_merged_half
+
+        paths, _ = _checked_assets(args, profile)
+        try:
+            export_merged_half(paths, destination, merge_student=not quantize)
+        except FileExistsError:
+            if not destination.is_dir():
+                raise
+    args.half_premerged = resolved
+
+
 def start(args, profile, geometry):
     recipe = describe(profile, geometry, args.backend, args.devices, quantize=args.quantize,
                       precompute_adaln=args.precompute_adaln)
-    _, hashes, errors = inspect_assets(args, profile)
-    if errors:
-        raise ValueError("Asset check failed\n" + "\n".join(errors))
     prompt = _read_prompt(args)
     if not 0 <= args.seed < 2**63:
         raise ValueError("Seed must be in [0, 2**63)")
     output = args.output.resolve()
+    if output.exists() or args.output.is_symlink():
+        raise FileExistsError(f"Inference output directory already exists: {output}")
+    if getattr(args, "merge_lora", None) is not None:
+        _merge_before_run(args, profile, output, quantize=recipe["h3"]["optimizations"]["quantize"])
+    paths, hashes = _checked_assets(args, profile)
     output.mkdir(parents=True, exist_ok=False)
     request = output / "request.json"
     data = {**recipe, "assets": str(args.assets.resolve()),
             "prompt": prompt, "seed": args.seed, "text_device": args.text_device,
             "checked_asset_sha256": hashes}
+    if profile.name == "half" and "half_premerged" in paths:
+        data["half_premerged"] = str(paths["half_premerged"])
     for name in ("h3_text_cache", "ltx_text_cache"):
         path = getattr(args, name)
         data[name] = str(path.resolve()) if path is not None else None
@@ -150,6 +195,15 @@ def start(args, profile, geometry):
             launcher += ["-m", "torch.distributed.run", "--standalone", f"--nproc-per-node={args.devices}"]
         subprocess.run([*launcher, "-m", "h3_release", "worker", phase, str(request)], check=True, env=env)
     print(output / "video.mp4")
+
+
+def merge_lora(args):
+    from .stage1_weights import export_merged_half
+
+    assets, _ = read_assets(args.assets)
+    output = args.output.expanduser().absolute()
+    export_merged_half(assets, output, merge_student=not args.keep_student_lora)
+    print(output)
 
 
 def prepare_text(args):
@@ -190,7 +244,7 @@ def work(request, phase):
     profile, geometry = validate_route(data["profile"], data["backend"], data["devices"], data["input_frames"])
     optimizations = resolve_h3_optimizations(profile, data["backend"], data["devices"],
                                             **data.get("h3", {}).get("optimizations", {}))
-    assets, _ = read_assets(Path(data["assets"]))
+    assets, _ = read_assets(Path(data["assets"]), half_premerged=data.get("half_premerged"))
     output = request.resolve().parent
     h3_text, ltx_text = output / "h3_text.pt", output / "ltx_text.pt"
     h3_latent, h3_audio = output / "h3_latents.pt", output / "h3_audio.pt"
@@ -230,6 +284,9 @@ def main(argv=None):
             return 0
         if args.command == "prepare-text":
             prepare_text(args)
+            return 0
+        if args.command == "merge-lora":
+            merge_lora(args)
             return 0
         profile, geometry = validate_route(args.profile, args.backend, args.devices, args.frames)
         if args.command == "profile":

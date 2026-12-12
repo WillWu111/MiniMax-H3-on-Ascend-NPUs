@@ -125,7 +125,9 @@ ASCEND_RT_VISIBLE_DEVICES=0 python -m h3_release run \
   --prompt-file prompts/figure1/08-garden-portrait.txt --output runs/half-npu
 ```
 
-The fixed LTX text cache is generated locally and can be reused for different video prompts. Qwen encodes each video prompt separately. For GPU, use `--backend cuda`, `CUDA_VISIBLE_DEVICES`, and `--text-device cuda:0` when preparing the cache. Set `H3_FASTVIDEO_ROOT` to your FastVideo checkout for half-resolution GPU inference. For multi-card half-resolution runs, set `--devices 2`, `4`, or `8` and select the matching visible devices. On Ascend half-resolution runs, `--quantize` and `--precompute-adaln` are enabled by default with multiple cards. Disable them independently with `--no-quantize` or `--no-precompute-adaln`.
+The fixed LTX text cache is generated locally and can be reused for different video prompts. Qwen encodes each video prompt separately. For GPU, use `--backend cuda`, `CUDA_VISIBLE_DEVICES`, and `--text-device cuda:0` when preparing the cache. Set `H3_FASTVIDEO_ROOT` to your FastVideo checkout for half-resolution GPU inference. For multi-card half-resolution runs, set `--devices 2`, `4`, or `8` and select the matching visible devices.
+
+Stage 1 precomputes the AdaLN projections for each denoising step by default on both profiles and backends. Use `--no-precompute-adaln` to compute them during denoising. W8A8 quantization is a separate option that defaults to enabled on multi-card half-resolution Ascend runs.
 
 ### Weights and kernels
 
@@ -139,9 +141,17 @@ The [Ascend-H3 weights on Hugging Face](https://huggingface.co/aaaaxiaoxu/Ascend
 | **Ascend** | SOL R5 for refinement and VSA v3 for half-resolution H3. [Source and build instructions](kernels/) |
 | **CUDA** | SOL Triton for refinement and FastVideo VSA for half-resolution H3. Multi-card runs also use vLLM-Omni and LTX multi-GPU kernels. |
 
+### Merge FastH3 weights locally
 
-> [!TIP]
-> **Merge the LoRA offline for repeated FastH3 inference.** If you already have FastH3 weights and plan to reuse the same LoRA, merge it into the checkpoint once before inference. Load the merged checkpoint with a compatible runtime. This shortens startup by avoiding a fresh merge on each launch. The reference `h3_release` CLI uses the separate assets listed above to assemble FastH3 at startup.
+For half-resolution inference, merge the FastH3 and student adapters into a local transformer export once.
+
+```bash
+python -m h3_release merge-lora --assets assets.local.json --output weights/half-merged
+```
+
+Add `--half-premerged weights/half-merged` to the half-resolution run above to use that export. To merge and run in one command, pass `--merge-lora weights/half-merged` to `run`. It selects an export for the run's precision. Later launches can load a compatible export directly and skip the startup merge.
+
+The fully merged export uses the BF16 route. Pass `--no-quantize` on multi-card Ascend. To use the released W8A8 recipe with its floating-point student delta, export with `--keep-student-lora` and keep the `half_student` file in your local assets. [More inference examples](INFERENCE.md#merge-fasth3-weights-locally)
 
 Configure local paths under `paths` in the manifest. For text conditioning, supply the H3 text encoder and LTX Gemma assets or provide `--h3-text-cache` and `--ltx-text-cache`. The Ascend reference runtime uses CANN 9.0.1, PyTorch 2.10.0, and torch-npu 2.10.0.post2.
 

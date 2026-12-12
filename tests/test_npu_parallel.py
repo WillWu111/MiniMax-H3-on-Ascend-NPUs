@@ -1,4 +1,4 @@
-"""CPU contracts for the Ascend H3 distributed route and AdaLN switches."""
+"""CPU contracts for the Ascend H3 distributed attention route."""
 
 import importlib.util
 import sys
@@ -58,44 +58,6 @@ class NpuParallelTests(unittest.TestCase):
                     )
                     self.assertIs(result, explicit.forward.return_value)
                     self.assertEqual(backend.KERNEL, "original")
-
-    def test_cached_block_and_final_adaln_follow_input_precision(self):
-        import torch
-        from torch import nn
-        from torch.nn import functional
-        from h3_release.npu.placement import _cache_adaln
-
-        class AdaProjection(nn.Module):
-            def __init__(self):
-                super().__init__()
-                self.linear = nn.Linear(4, 8, dtype=torch.bfloat16)
-
-            def forward(self, embedding):
-                return self.linear(functional.silu(embedding).to(self.linear.weight.dtype)).chunk(2, dim=-1)
-
-        for rounded in (False, True):
-            with self.subTest(rounded=rounded), torch.inference_mode():
-                projection = AdaProjection()
-                final = nn.Linear(4, 4, dtype=torch.bfloat16)
-                block = SimpleNamespace(adaln_proj=projection)
-                norm = SimpleNamespace(linear=final)
-                model = SimpleNamespace(
-                    time_proj=nn.Unflatten(0, (2, 1)), time_embedder=nn.Linear(1, 4),
-                    transformer_blocks=[block], norm_out=norm,
-                )
-                times = (torch.tensor([0.121, 0.315]), torch.tensor([0.504, 0.998]))
-                clock = [None]
-                _cache_adaln(model, "cpu", times, clock, rounded_block_inputs=rounded)
-                for idx, time in enumerate(times):
-                    clock[0] = idx
-                    embedding = model.time_embedder(model.time_proj(time))
-                    block_input = embedding.bfloat16().float() if rounded else embedding
-                    for actual, expected in zip(block.adaln_proj(block_input), projection(block_input)):
-                        torch.testing.assert_close(actual, expected, atol=0, rtol=0)
-                    torch.testing.assert_close(
-                        norm.linear(embedding), final(functional.silu(embedding).bfloat16()), atol=0, rtol=0
-                    )
-
 
 if __name__ == "__main__":
     unittest.main()

@@ -1,24 +1,20 @@
-"""Assemble the two released stage-one checkpoints on CPU.
-
-This module only reconstructs weights; it does not install an attention
-processor or perform inference. The third-resolution checkpoint retains the
-historical dense-attention composition, without FastH3 weights or gates.
-
-Both trainable adapters remain live as ``StudentLinear`` modules with ``base``,
-``lora_A`` and ``lora_B`` attributes. Quantizers must explicitly support that
-wrapper (and preserve its adapter computation) rather than silently skipping it.
-"""
+"""Assemble and export the released stage-one weights on CPU."""
 from __future__ import annotations
 
+import errno
 import gc
 import hashlib
 import json
+import shutil
 import struct
+import tempfile
 from pathlib import Path
 
 import torch
 from torch import nn
 from torch.nn import functional as F
+
+from .merge_lora import PREMERGED_RECEIPT, TRANSFORMER_INDEX, read_premerged_manifest
 
 _KEEP = tuple(i for i in range(50) if i not in {6, 7, 8, 9, 13, 15, 16, 22, 23, 26})
 _HASH = {
@@ -158,15 +154,26 @@ def _merge(weight, a, b, rank, name):
             weight[start:end].copy_(cast)
 
 
-def _gate(model, compact, source):
-    _check(source.dtype == torch.bfloat16 and tuple(source.shape) == (7168, 5376), 'Invalid FastH3 gate')
-    _finite(source, f'gate {compact}')
+def _merge_linear(layer, a, b, rank, name):
+    weight = layer.weight.detach().clone()
+    _merge(weight, a, b, rank, name)
+    layer.weight = nn.Parameter(weight, requires_grad=False)
+
+
+def _gate_layer(model, compact):
     attn = model.transformer_blocks[compact].attn
     _check(attn.to_q.in_features == 5376 and attn.inner_dim == 7168, 'Gate geometry mismatch')
     with torch.device('meta'):
         gate = OfficialGateLinear(5376, 7168, bias=False, dtype=torch.float32)
-    gate.weight = nn.Parameter(source.float().clone(), requires_grad=False)
     attn._modules['to_gate_compress'] = gate
+    return gate
+
+
+def _gate(model, compact, source):
+    _check(source.dtype == torch.bfloat16 and tuple(source.shape) == (7168, 5376), 'Invalid FastH3 gate')
+    _finite(source, f'gate {compact}')
+    gate = _gate_layer(model, compact)
+    gate.weight = nn.Parameter(source.float(), requires_grad=False)
     return gate.weight
 
 
@@ -194,19 +201,25 @@ def _install(model, pairs, rank, cast_input):
         model.get_submodule(parent)._modules[leaf] = StudentLinear(base, a, b, rank, cast_input)
 
 
-def _load_base(path, fm_pairs=None):
+def _load_base(path, fm_pairs=None, *, premerged=False):
     from accelerate.utils import set_module_tensor_to_device
     from diffusers import MiniMaxH3Transformer3DModel
     from diffusers.models.transformers.transformer_minimax_h3 import MiniMaxH3RotaryPosEmbed
     from safetensors import safe_open
     path = Path(path)
     config_path = path / 'config.json'
-    index_path = path / 'diffusion_pytorch_model.safetensors.index.json'
+    index_path = path / TRANSFORMER_INDEX
     config, index = json.loads(config_path.read_text()), json.loads(index_path.read_text())['weight_map']
     _check(config.get('num_layers') == 50, 'Raw transformer must contain 50 blocks')
     with torch.device('meta'):
         model = MiniMaxH3Transformer3DModel.from_config(config)
-    _check(set(index) == set(model.state_dict()), 'Raw base state keys do not match model config')
+    if premerged:
+        for target in _fast_targets():
+            model.get_submodule(target).__class__ = FrozenFastLinear
+        for i in range(50):
+            _gate_layer(model, i)
+    expected = model.state_dict()
+    _check(set(index) == set(expected), 'Transformer state keys do not match model config')
     if fm_pairs is not None:
         for name, (a, b) in fm_pairs.items():
             layer = model.get_submodule(name)
@@ -223,8 +236,16 @@ def _load_base(path, fm_pairs=None):
     loaded, merged = set(), set()
     for filename, names in sorted(shards.items()):
         with safe_open(str(path / filename), framework='pt', device='cpu') as src:
+            if premerged:
+                _check(set(src.keys()) == set(names), f'Unexpected premerged shard keys: {filename}')
             for key in names:
                 value = src.get_tensor(key)
+                if premerged:
+                    _check(value.shape == expected[key].shape, f'Invalid premerged tensor shape: {key}')
+                    _check(value.is_floating_point() == expected[key].is_floating_point(),
+                           f'Invalid premerged tensor type: {key}')
+                    if key.endswith('.attn.to_gate_compress.weight'):
+                        _check(value.dtype == torch.float32, f'Invalid premerged gate dtype: {key}')
                 target = key.removesuffix('.weight')
                 if fm_pairs is not None and key.endswith('.weight') and target in fm_pairs:
                     value = value.clone()
@@ -249,112 +270,211 @@ def _load_base(path, fm_pairs=None):
                    'retained_fm_projections': len(merged)}
 
 
-def load_stage1_transformer(profile, assets):
-    """Return ``(CPU model, receipt)``; ``assets`` contains local paths, not URLs.
-
-    The return receipt identifies exact pinned adapter files and records that raw
-    base shard SHA verification and real-device forward/quality checks remain
-    outside this function. Neither processor nor sampling schedule is installed.
-    """
+def _load_fast_half_base(assets):
     from safetensors import safe_open
+
+    if 'half_premerged' in assets:
+        path = Path(assets['half_premerged'])
+        manifest = read_premerged_manifest(path)
+        _check(manifest.get('fast_merge_digests') == _EXPECTED_MERGE,
+               'FastH3 export does not match the published merge receipt')
+        _check(isinstance(manifest.get('fasth3_metadata'), dict), 'Missing FastH3 export metadata')
+        model, base = _load_base(path, premerged=True)
+        verified = {'half_premerged': _identity(path / PREMERGED_RECEIPT)}
+        return model, base, verified, manifest
+
+    _check(all(key in assets for key in ('h3_transformer', 'fasth3')), 'Missing raw FastH3 base assets')
+    verified = {'fasth3': _identity(assets['fasth3'], _HASH['fasth3'])}
+    _check(verified['fasth3']['bytes'] == 5339117712, 'FastH3 source size mismatch')
+    fast_meta, fast_factors, fast_gates, fast_diffs = _fast_header(assets['fasth3'])
+    model, base = _load_base(assets['h3_transformer'])
+    _check(len(model.transformer_blocks) == 50, 'Unexpected assembled transformer block count')
+
+    hashes = {key: hashlib.sha256() for key in ('projections', 'overlays', 'gates')}
+    applied = set()
+    with torch.no_grad(), safe_open(str(assets['fasth3']), framework='pt', device='cpu') as fast:
+        for target in sorted(_fast_targets()):
+            layer = model.get_submodule(target)
+            _check(isinstance(layer, nn.Linear), f'FastH3 target is not Linear: {target}')
+            ka, kb = f'{target}.lora_A.weight', f'{target}.lora_B.weight'
+            a, b = fast.get_tensor(ka), fast.get_tensor(kb)
+            _check(a.dtype == b.dtype == torch.bfloat16, 'FastH3 factor dtype mismatch')
+            _merge_linear(layer, a, b, 64, target)
+            layer.__class__ = FrozenFastLinear
+            _digest(hashes['projections'], target + '.weight', layer.weight)
+            applied.update((ka, kb))
+        for key in sorted(fast_diffs):
+            suffix, attr = ('.diff_b', 'bias') if key.endswith('.diff_b') else ('.diff', 'weight')
+            target = key[:-len(suffix)]
+            _check(attr != 'weight' or target not in _fast_targets(), 'FastH3 overlay overlaps LoRA')
+            module = model.get_submodule(target)
+            parameter = getattr(module, attr, None)
+            delta = fast.get_tensor(key)
+            _check(parameter is not None and parameter.shape == delta.shape, f'Overlay shape: {key}')
+            _finite(delta, key)
+            result = (parameter.detach().float() + delta.float()).to(parameter.dtype)
+            _finite(result, key + '.result')
+            setattr(module, attr, nn.Parameter(result, requires_grad=False))
+            _digest(hashes['overlays'], target + '.' + attr, result)
+            applied.add(key)
+        for key in sorted(fast_gates):
+            i = int(key.split('.')[1])
+            gate = _gate(model, i, fast.get_tensor(key))
+            _digest(hashes['gates'], f'transformer_blocks.{i}.attn.to_gate_compress.weight', gate)
+            applied.add(key)
+    _check(applied == fast_factors | fast_gates | fast_diffs, 'Incomplete FastH3 application')
+    actual_hashes = {key: digest.hexdigest() for key, digest in hashes.items()}
+    _check(actual_hashes == _EXPECTED_MERGE, 'FastH3 merged projection/overlay/gate digest differs from reference')
+    return model, base, verified, {
+        'format': 'ascend-h3-half-premerged', 'schema': 1, 'blocks': 50, 'student_merged': False,
+        'source_sha256': {'fasth3': _HASH['fasth3']},
+        'fast_merge_digests': actual_hashes, 'fasth3_metadata': fast_meta,
+    }
+
+
+def _half_student_factors(assets, model):
+    _check('half_student' in assets, 'Missing the half_student adapter')
+    path = assets['half_student']
+    identity = _identity(path, _HASH['half_student'])
+    packet = torch.load(str(path), map_location='cpu', weights_only=True, mmap=True)
+    meta = packet['metadata']
+    _check(packet.get('kind') == 'weights' and packet.get('checkpoint_format_version') == 2 and
+           meta.get('experiment_version') == 'fasth3_merged_existing_densefm6437_lora_frozengate_pdmd_gan_30533_v1' and
+           meta.get('step') == meta.get('student_updates') == 50 and meta.get('original_fm_step') == 6437 and
+           meta.get('rank') == meta.get('alpha') == 64 and meta.get('scale') == 1.0 and
+           meta.get('trainable_factor_tensors') == 416 and meta.get('frozen_gate_tensors') == 50 and
+           meta.get('fasth3_source_sha256') == _HASH['fasth3'] and
+           meta.get('required_base') == 'original_h3_plus_official_fasth3_only_physical_merge' and
+           meta.get('existing_fm_replacement') is True and meta.get('original_fm_physically_merged') is False,
+           'Wrong half student checkpoint metadata')
+    return _factors(packet['weights'], '.lowres_score.weight', _fm_targets(), 64, model), identity
+
+
+def _write_transformer_shards(model, output, *, shard_bytes=2 << 30):
+    from safetensors.torch import save_file
+
+    state = model.state_dict()
+    groups, pending, pending_bytes, total_bytes = [], {}, 0, 0
+    for name in sorted(state):
+        tensor = state[name]
+        size = tensor.numel() * tensor.element_size()
+        if pending and pending_bytes + size > shard_bytes:
+            groups.append(pending)
+            pending, pending_bytes = {}, 0
+        pending[name] = tensor
+        pending_bytes += size
+        total_bytes += size
+    if pending:
+        groups.append(pending)
+    weight_map = {}
+    for number, tensors in enumerate(groups, start=1):
+        name = f'diffusion_pytorch_model-{number:05d}-of-{len(groups):05d}.safetensors'
+        save_file({key: tensor.contiguous() for key, tensor in tensors.items()}, str(output / name),
+                  metadata={'format': 'pt'})
+        weight_map.update({key: name for key in tensors})
+    index = {'metadata': {'total_size': total_bytes}, 'weight_map': weight_map}
+    (output / TRANSFORMER_INDEX).write_text(json.dumps(index, indent=2) + '\n', encoding='utf-8')
+
+
+def export_merged_half(assets, output, *, merge_student=True):
+    """Write a self-contained FastH3 transformer export and return its receipt."""
+    output = Path(output).absolute()
+    if output.exists() or output.is_symlink():
+        raise FileExistsError(f'Export destination already exists: {output}')
+    if merge_student:
+        _check('half_student' in assets, 'Missing the half_student adapter')
+    model, _, _, manifest = _load_fast_half_base(assets)
+    _check(not manifest['student_merged'], 'The supplied FastH3 export already contains the student adapter')
+    if merge_student:
+        pairs, _ = _half_student_factors(assets, model)
+        for target, (a, b) in pairs.items():
+            _merge_linear(model.get_submodule(target), a, b, 64, target)
+        manifest = {
+            **manifest, 'student_merged': True,
+            'source_sha256': {**manifest['source_sha256'], 'half_student': _HASH['half_student']},
+        }
+    base_path = Path(assets.get('half_premerged') or assets['h3_transformer'])
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix=f'.{output.name}-', dir=output.parent) as temporary:
+        staging = Path(temporary) / 'weights'
+        staging.mkdir()
+        shutil.copyfile(base_path / 'config.json', staging / 'config.json')
+        _write_transformer_shards(model, staging)
+        receipt = json.dumps(manifest, indent=2, sort_keys=True) + '\n'
+        (staging / PREMERGED_RECEIPT).write_text(receipt, encoding='utf-8')
+        read_premerged_manifest(staging)
+        if output.exists() or output.is_symlink():
+            raise FileExistsError(f'Export destination already exists: {output}')
+        try:
+            staging.rename(output)
+        except OSError as exc:
+            if exc.errno not in (errno.EEXIST, errno.ENOTEMPTY):
+                raise
+            raise FileExistsError(f'Export destination already exists: {output}') from exc
+    return manifest
+
+
+def _load_third_stage1(assets):
     from safetensors.torch import load_file
+
+    required = ('h3_transformer', 'third_fm', 'third_student')
+    _check(all(key in assets for key in required), 'Missing stage-one asset')
+    verified = {key: _identity(assets[key], _HASH[key]) for key in required if key in _HASH}
+    # The pinned historical checkpoint contains pickle metadata; verify SHA first.
+    packet = torch.load(str(assets['third_fm']), map_location='cpu', weights_only=False, mmap=True)
+    _check(packet['metadata']['step'] == 4000, 'Not third-resolution FM4000')
+    fm = _factors(packet['weights'], '.lowres_score.weight', _fm_targets(), 64)
+    model, base = _load_base(assets['h3_transformer'], fm)
+    del packet, fm
+    gc.collect()
+    raw = load_file(str(assets['third_student']), device='cpu')
+    _check(len(raw) == 504 and all(k.startswith('transformer.') and k.endswith('.weight') for k in raw),
+           'Unexpected third student payload')
+    factors = {k.removeprefix('transformer.').removesuffix('.weight'): v for k, v in raw.items()}
+    projections = ('attn.to_q', 'attn.to_k', 'attn.to_v', 'attn.to_out.0', 'ff.net.0.proj', 'ff.net.2')
+    roots = [f'transformer_blocks.{i}' for i in range(40)]
+    roots += [f'token_refiner.refiner_blocks.{i}' for i in range(2)]
+    targets = {f'{root}.{projection}' for root in roots for projection in projections}
+    pairs = _factors(factors, '', targets, 128, model)
+    _check(len(pairs) == 252, 'Third student must contain exactly 252 factor pairs')
+    _check(sum(x.numel() for x in factors.values()) == 558759936, 'Third student parameter count mismatch')
+    _install(model, pairs, 128, False)
+    detail = {'fm_physically_merged': True, 'fm_step': 4000, 'student_step': 200,
+              'student_rank': 128, 'retained_original_block_ids': list(_KEEP),
+              'student_factor_pairs': 252, 'attention': 'dense',
+              'fasth3_applied': False, 'gates_attached': 0}
+    return model, base, verified, detail
+
+
+def load_stage1_transformer(profile, assets, *, quantize=False):
+    """Return the frozen CPU transformer and a receipt for its source weights."""
     name = profile.name
     _check(name in ('third', 'half'), 'Unknown stage-one profile')
     count = 40 if name == 'third' else 50
     _check(profile.blocks == count, f'Expected {count} blocks for {name}')
-    required = ['h3_transformer', 'third_fm', 'third_student'] if name == 'third' else [
-        'h3_transformer', 'fasth3', 'half_student']
-    _check(all(k in assets for k in required), 'Missing stage-one asset')
-    verified = {k: _identity(assets[k], _HASH[k]) for k in required if k in _HASH}
-    fast_meta = None
-    if name == 'half':
-        _check(verified['fasth3']['bytes'] == 5339117712, 'FastH3 source size mismatch')
-        fast_meta, fast_factors, fast_gates, fast_diffs = _fast_header(assets['fasth3'])
-    fm = None
+    student_merged = False
     if name == 'third':
-        # The pinned historical checkpoint contains pickle metadata; verify SHA first.
-        packet = torch.load(str(assets['third_fm']), map_location='cpu', weights_only=False, mmap=True)
-        _check(packet['metadata']['step'] == 4000, 'Not third-resolution FM4000')
-        fm = _factors(packet['weights'], '.lowres_score.weight', _fm_targets(), 64)
-    model, base_receipt = _load_base(assets['h3_transformer'], fm)
-    _check(len(model.transformer_blocks) == count, 'Unexpected assembled transformer block count')
-    if name == 'third':
-        del packet, fm
-        gc.collect()
-        raw = load_file(str(assets['third_student']), device='cpu')
-        _check(len(raw) == 504 and all(k.startswith('transformer.') and k.endswith('.weight') for k in raw),
-               'Unexpected third student payload')
-        factors = {k.removeprefix('transformer.').removesuffix('.weight'): v for k, v in raw.items()}
-        projections = ('attn.to_q', 'attn.to_k', 'attn.to_v', 'attn.to_out.0',
-                       'ff.net.0.proj', 'ff.net.2')
-        roots = [f'transformer_blocks.{i}' for i in range(40)]
-        roots += [f'token_refiner.refiner_blocks.{i}' for i in range(2)]
-        targets = {f'{root}.{projection}' for root in roots for projection in projections}
-        pairs = _factors(factors, '', targets, 128, model)
-        _check(len(pairs) == 252, 'Third student must contain exactly 252 factor pairs')
-        _check(sum(x.numel() for x in factors.values()) == 558759936, 'Third student parameter count mismatch')
-        _install(model, pairs, 128, False)
-        del raw, factors, pairs
-        detail = {'fm_physically_merged': True, 'fm_step': 4000, 'student_step': 200,
-                  'student_rank': 128, 'retained_original_block_ids': list(_KEEP),
-                  'student_factor_pairs': 252, 'attention': 'dense',
-                  'fasth3_applied': False, 'gates_attached': 0}
+        model, base, verified, detail = _load_third_stage1(assets)
     else:
-        hashes = {k: hashlib.sha256() for k in ('projections', 'overlays', 'gates')}
-        applied = set()
-        with torch.no_grad(), safe_open(str(assets['fasth3']), framework='pt', device='cpu') as fast:
-            for target in sorted(_fast_targets()):
-                layer = model.get_submodule(target)
-                _check(isinstance(layer, nn.Linear), f'FastH3 target is not Linear: {target}')
-                ka, kb = f'{target}.lora_A.weight', f'{target}.lora_B.weight'
-                a, b = fast.get_tensor(ka), fast.get_tensor(kb)
-                _check(a.dtype == b.dtype == torch.bfloat16, 'FastH3 factor dtype mismatch')
-                _merge(layer.weight, a, b, 64, target)
-                layer.__class__ = FrozenFastLinear
-                _digest(hashes['projections'], target + '.weight', layer.weight)
-                applied.update((ka, kb))
-            for key in sorted(fast_diffs):
-                suffix, attr = ('.diff_b', 'bias') if key.endswith('.diff_b') else ('.diff', 'weight')
-                target = key[:-len(suffix)]
-                _check(attr != 'weight' or target not in _fast_targets(), 'FastH3 overlay overlaps LoRA')
-                parameter = getattr(model.get_submodule(target), attr, None)
-                delta = fast.get_tensor(key)
-                _check(parameter is not None and parameter.shape == delta.shape, f'Overlay shape: {key}')
-                _finite(delta, key)
-                result = (parameter.detach().float() + delta.float()).to(parameter.dtype)
-                _finite(result, key + '.result'); parameter.copy_(result)
-                _digest(hashes['overlays'], target + '.' + attr, parameter)
-                applied.add(key)
-            for key in sorted(fast_gates):
-                i = int(key.split('.')[1])
-                gate = _gate(model, i, fast.get_tensor(key))
-                _digest(hashes['gates'], f'transformer_blocks.{i}.attn.to_gate_compress.weight', gate)
-                applied.add(key)
-        _check(applied == fast_factors | fast_gates | fast_diffs, 'Incomplete FastH3 application')
-        actual_hashes = {k: h.hexdigest() for k, h in hashes.items()}
-        _check(actual_hashes == _EXPECTED_MERGE, 'FastH3 merged projection/overlay/gate digest differs from reference')
-        packet = torch.load(str(assets['half_student']), map_location='cpu', weights_only=True, mmap=True)
-        meta = packet['metadata']
-        _check(packet.get('kind') == 'weights' and packet.get('checkpoint_format_version') == 2 and
-               meta.get('experiment_version') == 'fasth3_merged_existing_densefm6437_lora_frozengate_pdmd_gan_30533_v1' and
-               meta.get('step') == meta.get('student_updates') == 50 and meta.get('original_fm_step') == 6437 and
-               meta.get('rank') == meta.get('alpha') == 64 and meta.get('scale') == 1.0 and
-               meta.get('trainable_factor_tensors') == 416 and meta.get('frozen_gate_tensors') == 50 and
-               meta.get('fasth3_source_sha256') == _HASH['fasth3'] and
-               meta.get('required_base') == 'original_h3_plus_official_fasth3_only_physical_merge' and
-               meta.get('existing_fm_replacement') is True and meta.get('original_fm_physically_merged') is False,
-               'Wrong half student checkpoint metadata')
-        pairs = _factors(packet['weights'], '.lowres_score.weight', _fm_targets(), 64, model)
-        _install(model, pairs, 64, True)
-        del packet, pairs
-        detail = {'fasth3_physically_merged': True, 'fast_merge_digests': actual_hashes,
+        if quantize and 'half_premerged' in assets:
+            _check(not read_premerged_manifest(assets['half_premerged'])['student_merged'],
+                   'H3 W8A8 needs the separate student adapter; use a FastH3-only export or --no-quantize')
+        model, base, verified, manifest = _load_fast_half_base(assets)
+        student_merged = manifest['student_merged']
+        if not student_merged:
+            pairs, verified['half_student'] = _half_student_factors(assets, model)
+            _install(model, pairs, 64, True)
+        detail = {'fasth3_physically_merged': True, 'fast_merge_digests': manifest['fast_merge_digests'],
                   'official_gates_attached': 50, 'student_step': 50, 'student_rank': 64,
-                  'fm_original_step': 6437, 'student_factors_physically_merged': False}
+                  'fm_original_step': 6437, 'student_factors_physically_merged': student_merged,
+                  'offline_export_loaded': 'half_premerged' in assets}
+    _check(len(model.transformer_blocks) == count, 'Unexpected assembled transformer block count')
     model.eval().requires_grad_(False)
-    receipt = {'profile': name, 'assets': verified, 'base': base_receipt,
-               'detail': detail, 'attention_processor_installed': False,
-               'real_device_forward_validated': False, 'quality_validated': False,
-               'student_wrapper': 'StudentLinear: base + low-rank delta, preserve explicitly in quantization'}
+    receipt = {'profile': name, 'assets': verified, 'base': base, 'detail': detail,
+               'attention_processor_installed': False, 'real_device_forward_validated': False,
+               'quality_validated': False,
+               'student_wrapper': None if student_merged else
+               'StudentLinear: base + low-rank delta, preserve explicitly in quantization'}
     if name == 'half':
-        receipt['fasth3_metadata'] = fast_meta
+        receipt['fasth3_metadata'] = manifest['fasth3_metadata']
     return model, receipt
