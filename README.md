@@ -40,6 +40,8 @@
 
 https://github.com/user-attachments/assets/81761903-e8d5-4ec2-8d0f-eb1612e9be1c
 
+[Figure 1 prompts for reproduction](prompts/figure1/README.md)
+
 ## Introduction
 
 Ascend-H3 accelerates MiniMax-H3 video generation with a coarse-to-fine pipeline. A distilled H3 generator produces a low-resolution video draft and its audio. An LTX 2.5 refiner adds high-resolution detail while using the mapped draft to guide the composition. On Ascend NPUs, the pipeline also optimizes sparse attention kernels and communication across devices.
@@ -120,7 +122,7 @@ python -m h3_release doctor --profile half --backend npu --assets assets.local.j
 ASCEND_RT_VISIBLE_DEVICES=0 python -m h3_release run \
   --profile half --backend npu --devices 1 --frames 124 --assets assets.local.json \
   --ltx-text-cache caches/ltx/ltx_text.pt \
-  --prompt "A red kite drifts above a grassy hillside." --output runs/half-npu
+  --prompt-file prompts/figure1/01-forest-stream.txt --output runs/half-npu
 ```
 
 The fixed LTX text cache is generated locally and can be reused for different video prompts. Qwen encodes each video prompt separately. For GPU, use `--backend cuda`, `CUDA_VISIBLE_DEVICES`, and `--text-device cuda:0` when preparing the cache. Set `H3_FASTVIDEO_ROOT` to your FastVideo checkout for half-resolution GPU inference. For multi-card half-resolution runs, set `--devices 2`, `4`, or `8` and select the matching visible devices. On Ascend half-resolution runs, `--quantize` and `--precompute-adaln` are enabled by default with multiple cards. Disable them independently with `--no-quantize` or `--no-precompute-adaln`.

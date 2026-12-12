@@ -13,7 +13,7 @@ MiniMax-H3 generates a coarse video and its audio. A frozen H3 latent upsampler 
 
 ![Coarse-to-fine architecture with cross-resolution distribution matching distillation and Bézier-inspired refinement](assets/architecture.png)
 
-Both profiles output 1344×768 at 24 fps. The first LTX forward predicts a clean latent. The pipeline mixes 0.4 of the mapped H3 latent with 0.6 of the predicted clean latent, re-noises the result to σ = 0.725 using the original video Gaussian, and finishes the two remaining Euler updates. LTX video uses the schedule `(0.909375, 0.725, 0.421875, 0)` and the original distilled LoRA at strength 0.8. Stage 1 generates the audio. Stage 2 encodes that waveform as a clean audio condition and holds it fixed at σ = 0 throughout its three LTX forwards. The MP4 uses the Stage 1 waveform.
+Both profiles output 1344×768 at 24 fps. The first LTX forward predicts a clean latent. The pipeline mixes 0.7 of the mapped H3 latent with 0.3 of the predicted clean latent, re-noises the result to σ = 0.725 using the original video Gaussian, and finishes the two remaining Euler updates. LTX video uses the schedule `(0.909375, 0.725, 0.421875, 0)` and the original distilled LoRA at strength 0.8. Stage 1 generates the audio. Stage 2 encodes that waveform as a clean audio condition and holds it fixed at σ = 0 throughout its three LTX forwards. The MP4 uses the Stage 1 waveform.
 
 ## Install and configure
 
@@ -45,6 +45,8 @@ For CUDA, use `CUDA_VISIBLE_DEVICES=0` and `--text-device cuda:0`. Check that th
 To cache Qwen for a specific prompt, use `prepare-text --component h3 --text-device cpu --assets assets.local.json --prompt-file prompt.txt --output caches/h3`. Pass the same `--prompt-file` and `--h3-text-cache caches/h3/h3_text.pt` to `run`. The cache is bound to the exact prompt. You can also encode during `run` with `--text-device`; it defaults to CPU.
 
 ## Run
+
+Pass any of the [Figure 1 prompts](prompts/figure1/README.md) to `--prompt-file`.
 
 Inspect a recipe and check the files before loading the models.
 
