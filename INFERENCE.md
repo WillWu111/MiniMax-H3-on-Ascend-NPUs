@@ -13,7 +13,7 @@ MiniMax-H3 generates a coarse video and its audio. A frozen H3 latent upsampler 
 
 ![Coarse-to-fine architecture with cross-resolution distribution matching distillation and Bézier-inspired refinement](assets/architecture.png)
 
-Both profiles output 1344×768 at 24 fps. The first LTX forward predicts a clean latent. The pipeline mixes 0.7 of the mapped H3 latent with 0.3 of the predicted clean latent, re-noises the result to σ = 0.725 using the original video Gaussian, and finishes the two remaining Euler updates. LTX video uses the schedule `(0.909375, 0.725, 0.421875, 0)` and the original distilled LoRA at strength 0.8. Stage 1 generates the audio. Stage 2 encodes that waveform as a clean audio condition and holds it fixed at σ = 0 throughout its three LTX forwards. The MP4 uses the Stage 1 waveform.
+Both profiles output 1344×768 at 24 fps. The first LTX forward predicts a clean latent. The pipeline mixes 0.4 of the mapped H3 latent with 0.6 of the predicted clean latent, re-noises the result to σ = 0.725 using the original video Gaussian, and finishes the two remaining Euler updates. LTX video uses the schedule `(0.909375, 0.725, 0.421875, 0)` and the original distilled LoRA at strength 0.8. Stage 1 generates the audio. Stage 2 encodes that waveform as a clean audio condition and holds it fixed at σ = 0 throughout its three LTX forwards. The MP4 uses the Stage 1 waveform.
 
 ## Install and configure
 
@@ -60,7 +60,7 @@ Single NPU with the dense 40-block G200 coarse stage.
 ```bash
 ASCEND_RT_VISIBLE_DEVICES=0 python -m h3_release run \
   --profile third --backend npu --assets assets.local.json \
-  --prompt "A red kite drifts above a grassy hillside." --seed 42 --output runs/third-npu
+  --prompt-file prompts/figure1/08-garden-portrait.txt --seed 42 --output runs/third-npu
 ```
 
 Four NPUs with the half-resolution G50 recipe. Set `--devices 2` or `--devices 8` and select the corresponding visible devices for other multi-card runs.
@@ -69,7 +69,7 @@ Four NPUs with the half-resolution G50 recipe. Set `--devices 2` or `--devices 8
 ASCEND_RT_VISIBLE_DEVICES=0,1,2,3 python -m h3_release run \
   --profile half --backend npu --devices 4 --frames 345 --assets assets.local.json \
   --quantize --precompute-adaln \
-  --prompt "A red kite drifts above a grassy hillside." --seed 42 --output runs/half-npu
+  --prompt-file prompts/figure1/08-garden-portrait.txt --seed 42 --output runs/half-npu
 ```
 
 The CUDA example uses two local GPU ranks. Set `--devices 1`, `--devices 4`, or `--devices 8` with the corresponding mask to change the device count.
@@ -78,7 +78,7 @@ The CUDA example uses two local GPU ranks. Set `--devices 1`, `--devices 4`, or 
 export H3_FASTVIDEO_ROOT=$PWD/external/FastVideo
 CUDA_VISIBLE_DEVICES=0,1 python -m h3_release run \
   --profile half --backend cuda --devices 2 --assets assets.local.json \
-  --prompt "A red kite drifts above a grassy hillside." --seed 42 --output runs/half-cuda
+  --prompt-file prompts/figure1/08-garden-portrait.txt --seed 42 --output runs/half-cuda
 ```
 
 The output directory contains `video.mp4`, `request.json`, and per-stage receipts. The CLI runs H3 and LTX in consecutive subprocesses so their device allocations can be released between stages. On shared nodes select granted device IDs before invoking the launcher.

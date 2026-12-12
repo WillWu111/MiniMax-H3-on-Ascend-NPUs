@@ -35,8 +35,8 @@ class RecipeTests(unittest.TestCase):
                         self.assertIn("VSA", result["h3"]["attention"])
                         self.assertEqual((profile.blocks, profile.student_updates, profile.steps), (50, 50, 4))
                         self.assertEqual(geometry.video_shape(profile), (1, 24, latent_frames, 24, 42))
-                        self.assertEqual(result["ltx"]["mapper_weight"], 0.7)
-                        self.assertAlmostEqual(result["ltx"]["predicted_x0_weight"], 0.3)
+                        self.assertEqual(result["ltx"]["mapper_weight"], 0.4)
+                        self.assertEqual(result["ltx"]["predicted_x0_weight"], 0.6)
                         self.assertEqual(result["ltx"]["sigmas"], LTX_SIGMAS)
                         self.assertTrue(result["ltx"]["audio_frozen"])
                         self.assertEqual(result["ltx"]["audio_sigma"], 0.0)
@@ -137,7 +137,7 @@ class TensorTests(unittest.TestCase):
             self.skipTest("PyTorch is needed for numerical tests")
         self.torch = torch
 
-    def test_fusion_uses_mapper_point_seven_and_original_gaussian(self):
+    def test_fusion_uses_mapper_point_four_and_original_gaussian(self):
         from h3_release.fusion import fuse_and_renoise
 
         torch = self.torch
@@ -145,7 +145,7 @@ class TensorTests(unittest.TestCase):
         mapped = torch.tensor([1, 4, -1], dtype=torch.bfloat16)
         epsilon = torch.tensor([0, -5, 2], dtype=torch.bfloat16)
         actual = fuse_and_renoise(x0, mapped, epsilon, 0.725)
-        expected = ((x0.float() * 0.3 + mapped.float() * 0.7) * 0.275 + epsilon.float() * 0.725).bfloat16()
+        expected = ((x0.float() * 0.6 + mapped.float() * 0.4) * 0.275 + epsilon.float() * 0.725).bfloat16()
         torch.testing.assert_close(actual, expected, rtol=0, atol=0)
 
     def test_pack_roundtrip_and_channel_order(self):

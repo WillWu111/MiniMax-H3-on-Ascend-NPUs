@@ -19,5 +19,5 @@ After [setting up the inference assets](../../INFERENCE.md#install-and-configure
 ```bash
 ASCEND_RT_VISIBLE_DEVICES=0 python -m h3_release run \
   --profile half --backend npu --frames 124 --assets assets.local.json \
-  --prompt-file prompts/figure1/01-forest-stream.txt --output runs/figure1-01
+  --prompt-file prompts/figure1/08-garden-portrait.txt --output runs/figure1-08
 ```

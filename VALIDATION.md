@@ -2,7 +2,7 @@
 
 ## Release code
 
-- Fourteen recipe, tensor, and Ascend route tests passed with PyTorch on CPU. They cover profile and worker launch selection for 1, 2, 4, and 8 ranks, all four quantization and AdaLN option combinations, AdaLN projection equivalence, VSA and SOL dispatch, H3 packing and Gaussian construction, and the Mapper fusion update.
+- Fourteen recipe, tensor, and Ascend route tests passed with PyTorch on CPU. They cover profile and worker launch selection for 1, 2, 4, and 8 ranks, all four quantization and AdaLN option combinations, AdaLN projection equivalence, VSA and SOL dispatch, H3 packing and Gaussian construction, and the 0.4 Mapper fusion update.
 - A CPU test with the native LTX denoiser and a recording transformer checked all three forward inputs. The clean audio tokens were bit-identical across steps, with both audio sigma and token timesteps equal to zero and the video schedule intact.
 - The archived 107-token H3 Qwen embedding and fixed LTX AV text cache passed the real cache loaders on CPU. The original LTX adapter header contains the expected 1,660 A/B pairs.
 - Seven CUDA contract tests passed on CPU. They cover mocked 2-, 4-, and 8-rank Ulysses layouts, the vLLM-Omni call interface, three SOL updates at both frame lengths, and resource cleanup.
