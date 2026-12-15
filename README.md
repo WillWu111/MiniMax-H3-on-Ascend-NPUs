@@ -42,6 +42,14 @@ https://github.com/user-attachments/assets/81761903-e8d5-4ec2-8d0f-eb1612e9be1c
 
 [Figure 1 prompts for reproduction](prompts/figure1/README.md)
 
+## 🔥 News
+
+- **2026-12-14**: Released a [Rust pipeline with fused Ascend C kernels](rust-ascendc/) for two Ascend 910B3 NPUs. In the [Garden Portrait benchmark](rust-ascendc/README.md#garden-portrait), mean latency fell from **41.74 s to 36.67 s** with byte-identical MP4 output (two warm runs per configuration).
+- **2026-12-13**: Enabled [AdaLN precomputation](INFERENCE.md#stage-1-adaln-and-quantization) by default for both profiles. The new [`merge-lora` command](INFERENCE.md#merge-fasth3-weights-locally) lets you merge FastH3 and student adapters once instead of at every startup.
+- **2026-12-09**: Published the [VSA v3 and SOL R5 kernel sources](kernels/) with build instructions. Ascend-H3 weights are available on [Hugging Face](https://huggingface.co/aaaaxiaoxu/Ascend-H3) and [ModelScope](https://www.modelscope.cn/models/aaaaxiaoxu/Ascend-H3).
+- **2026-12-08**: Added a link to the [paper](https://arxiv.org/abs/2612.09934) and its BibTeX citation. The [inference package](h3_release/) now installs from the repository root.
+- **2026-12-07**: Released the [`third` and `half` inference pipelines](INFERENCE.md) for Ascend NPUs and NVIDIA GPUs. LTX 2.5 keeps the H3 audio fixed while refining the video.
+
 ## Introduction
 
 Ascend-H3 accelerates MiniMax-H3 video generation with a coarse-to-fine pipeline. A distilled H3 generator produces a low-resolution video draft and its audio. An LTX 2.5 refiner adds high-resolution detail while using the mapped draft to guide the composition. On Ascend NPUs, the pipeline also optimizes sparse attention kernels and communication across devices.
